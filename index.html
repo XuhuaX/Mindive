@@ -1,0 +1,981 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Mindive · 双臂仿真控制台</title>
+<style>
+:root{color-scheme:dark;--bg:#101416;--card:#191f22;--line:#303b40;--muted:#a3b0b6;--lime:#d5f886}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef2f1;font:14px system-ui,sans-serif}
+header{border-bottom:1px solid var(--line);padding:18px clamp(18px,4vw,64px);display:flex;align-items:center;justify-content:space-between}
+.brand{font-size:20px;font-weight:750;letter-spacing:-.04em}.brand b{color:var(--lime);margin-right:10px}.pill{border:1px solid var(--line);padding:6px 11px;border-radius:24px;color:var(--muted)}
+main{max-width:1500px;margin:auto;padding:34px clamp(18px,4vw,64px)}h1{font-size:clamp(29px,4vw,45px);margin:5px 0 20px;letter-spacing:-.055em}h2{font-size:16px;margin:0}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:20px}.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;color:var(--muted)}
+#feeds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.camera,aside{background:var(--card);border:1px solid var(--line);border-radius:13px;overflow:hidden}
+.camera img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#121719;cursor:zoom-in}.caption{padding:11px 13px;display:flex;justify-content:space-between}.caption small{color:var(--muted)}
+aside{align-self:start;padding:18px}dl{display:grid;grid-template-columns:auto 1fr;gap:12px;margin:20px 0}dt,summary,label,.muted{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}button,textarea{font:inherit;color:inherit;background:#232d31;border:1px solid var(--line);border-radius:8px;padding:10px}button{cursor:pointer}button.primary{background:var(--lime);color:#182014;font-weight:700}button:disabled{opacity:.45;cursor:default}details{margin-top:21px;border-top:1px solid var(--line);padding-top:16px}summary{cursor:pointer}textarea{width:100%;margin:10px 0;resize:vertical;font-family:monospace}#notice{color:#ffba8a;overflow-wrap:anywhere}#notice:empty{display:none}dialog{border:1px solid var(--line);border-radius:12px;width:min(90vw,1100px);padding:12px;background:var(--card)}dialog::backdrop{background:#000c}dialog img{width:100%;max-height:75vh;object-fit:contain}dialog button{float:right}.empty{grid-column:1/-1;padding:36px;border:1px dashed var(--line);border-radius:12px}
+@media(max-width:860px){.layout{grid-template-columns:1fr}aside{grid-row:1}}@media(max-width:480px){#feeds{grid-template-columns:1fr}}
+
+main{padding-top:22px}.layout{display:block}.bar{margin-top:18px}.bar>div{display:flex;align-items:center;gap:12px}
+#feeds{grid-template-columns:repeat(3,minmax(0,1fr))}.caption{gap:8px}.caption span{overflow-wrap:anywhere}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.toolbar dl{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:0}.toolbar dt:not(:first-child){margin-left:9px}.toolbar .buttons{display:flex;flex-wrap:wrap}
+#arms{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.arm{--accent:#8fddf3;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:15px}
+.arm[data-arm="right"]{--accent:#f5c285}.arm h2{color:var(--accent);font-size:18px}.arm-header,.arm-gripper,.arm-options{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.arm-options{margin:12px 0}.preset{color:var(--muted)}.preset select{background:#232d31;color:inherit;border:1px solid var(--line);border-radius:7px;padding:7px}
+.tabs{display:flex;gap:5px}.tabs button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.jog-layout{display:grid;grid-template-columns:1fr 1fr;gap:9px 14px}.axis-group{display:grid;gap:7px}.axis-group h3{font-size:13px;color:var(--muted);margin:0}
+.axis{display:grid;grid-template-columns:minmax(66px,1fr) repeat(2,minmax(39px,1fr));align-items:center;gap:5px}.axis button{padding:9px 3px}.axis-label{display:flex;flex-direction:column;gap:2px;min-width:0}.axis-label small{color:var(--muted);font-variant-numeric:tabular-nums}
+.arm-gripper{margin-top:13px;padding-top:12px;border-top:1px solid var(--line)}.arm-gripper meter{flex:1;min-width:45px;accent-color:var(--accent)}.arm-gripper output{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+#notice{position:sticky;top:0;background:var(--card);z-index:2;margin:10px 0;padding:8px;border-radius:8px}
+@media(max-width:820px){#arms{grid-template-columns:1fr}#feeds{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:440px){#feeds{grid-template-columns:1fr}.jog-layout{grid-template-columns:1fr}}
+
+header{padding-block:12px}main{padding-top:14px}.bar{margin:12px 0 8px;gap:12px}.bar>span{font-size:13px;text-align:right}
+.brand small{font-size:14px;margin-left:14px;padding-left:14px;border-left:1px solid #465259;color:var(--muted);font-weight:500}
+button{padding:8px 12px;touch-action:manipulation}button:enabled:hover{filter:brightness(1.23)}
+.camera{position:relative}.caption{position:absolute;inset:10px auto auto 10px;align-items:center;background:#0b1217cc;border-radius:6px;padding:5px 9px;font-size:13px;pointer-events:none}
+.caption small{font:11px monospace;color:#c3cdd1}
+#arms{margin-top:0}.arm{min-width:0;--tint:color-mix(in srgb,var(--accent) 14%,transparent)}
+.arm-header{justify-content:flex-start}.arm-header h2{margin-right:5px}.arm-header>[data-op]{margin-left:auto}
+.switch{display:flex;background:#101619;padding:3px;border-radius:9px}
+.switch button,.tabs button{font-weight:600;color:var(--muted);padding:6px 15px}
+.switch button{background:transparent;border:0;border-radius:6px}
+.switch button[aria-pressed=true]{background:var(--accent);color:#122026}
+.tabs button[aria-pressed=true]{background:var(--tint)}
+.arm-options{margin:11px 0}.preset{font-size:13px}.step-size{font-variant-numeric:tabular-nums}
+.north,.south{left:50%;transform:translateX(-50%)}.north{top:8px}.south{bottom:8px}
+.west,.east{top:50%;transform:translateY(-50%)}.west{left:9px}.east{right:9px}
+@media(max-width:820px){#feeds{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.caption{top:4px;left:4px;padding:3px 5px;font-size:11px}.caption small{display:none}}
+@media(max-width:480px){main,header{padding-inline:9px}.brand small{display:none}.arm{padding:10px}.tabs button,.switch button{padding:6px 10px}.bar>span{max-width:72%}.arm-gripper{gap:5px}.arm-gripper button,.arm-header>[data-op]{padding-inline:8px}.toolbar dl{font-size:12px}.toolbar .buttons{gap:5px}}
+
+header{flex-wrap:wrap;gap:8px}#layouts{--accent:var(--lime)}
+#planner{display:none}
+
+#studioHead{display:none}
+body[data-layout=point]{--bg:#101922;--card:#1b2936;--lime:#54dfbb;--line:#354959;--accent:#54dfbb}
+body[data-layout=point] :is(#arms,#guide,.toolbar,details,#workspace>section:first-child>.bar){display:none}
+body[data-layout=point] #planner{display:block;margin-top:12px;padding:13px 16px}
+body[data-layout=point] #studioHead,.strip{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#studioHead{margin-bottom:12px}#studioHead strong,#tcp,#progress{color:var(--lime)}
+#studioHead a{color:#bdcbd8}
+body[data-layout=point] #feeds img{aspect-ratio:4/3;max-height:none;cursor:crosshair}
+body[data-layout=point] .caption{top:4px;left:5px;opacity:.86}
+.marker{pointer-events:none;position:absolute;width:16px;height:16px;border:2px solid #ffbd53;box-shadow:0 0 0 1px #000;border-radius:50%;transform:translate(-50%,-50%)}
+#planner .strip{justify-content:flex-start;margin:5px 0 9px}
+#planner .strip:last-child{margin-bottom:0;justify-content:space-between;color:var(--muted);font-size:13px}
+.routeGrid{display:grid;grid-template-columns:1fr 1fr;gap:22px;border-block:1px solid var(--line);padding:8px 0}
+#planner textarea,#planner input,#planner select{padding:9px;background:#0e1821;color:#eff6fa;border:1px solid #405667;border-radius:7px;font:14px/1.45 monospace}
+#planner textarea{margin:0;white-space:pre}
+#patch{flex:1;min-width:120px}
+#surface,#locks{color:#ffc067}#tcp,#surface{font:14px monospace;white-space:pre-wrap}
+#planner button,#studioHead button{padding:8px 12px}#planner button[data-cmd=pause]{color:#ffbd94}
+#planner .primary{color:#08271e}
+#feedback{color:#e4f8ef}
+@media(max-width:820px){.routeGrid{grid-template-columns:1fr;gap:5px}#layouts{order:3;width:100%}#layouts button{flex:1}}
+body[data-layout=point] main{padding:10px 18px}
+body[data-layout=point] #feeds{gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+body[data-layout=point] .camera{border:0;border-radius:0;align-self:center}
+body[data-layout=point] main{max-width:clamp(1050px,150vh,1500px)}
+body[data-layout=point] .caption{background:#101922;opacity:1;border-radius:0;font-weight:bold}
+body[data-layout=point] .caption small,.camera canvas{display:none}
+body[data-layout=point] .camera canvas{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+body[data-layout=point] #planner{margin:5px 0;padding:0;background:none;border:0}
+#studioHead{justify-content:flex-start!important;gap:18px!important;margin-bottom:8px}
+#studioHead strong:first-child{font-size:21px}
+#studioHead #modeState,#clock{margin-left:auto;color:#ffc067;white-space:pre;font-variant-numeric:tabular-nums}
+#tcp,#routeTitle{background:transparent;border:0;font-size:15px;white-space:pre}
+#planner .routeGrid{grid-template-columns:minmax(330px,40%) 1fr;gap:16px;border:0}
+#planner textarea,#planner input,#planner button{background-color:#1b2936;border:0;border-radius:3px}
+#planner #route{line-height:20.3px;resize:vertical}
+#planner button.primary{background:#54dfbb}
+#planner button[data-cmd=patch]{background:#ffc067;color:#101922}
+#planner button{font-weight:650}
+#planner #speed{width:76px}
+#planner .strip{gap:12px}
+#clock,#opening,#progress,#locks{white-space:pre;font-variant-numeric:tabular-nums}
+#surface,#feedback,.landmark{font-size:14px;margin:6px 0}
+#surface:empty{display:none}
+@media(max-width:820px){#planner .routeGrid{grid-template-columns:1fr}body[data-layout=point] #feeds{grid-template-columns:1fr}}
+#timer{display:flex;align-items:center;gap:10px;color:#abc1d1}
+#elapsed{font:600 20px ui-monospace,monospace;font-variant-numeric:tabular-nums;color:#eff6fa}
+#timer[data-state=completed],#timer[data-state=completed] time{color:#54dfbb}
+#timer[data-state=completed]{background:#153e38;padding:6px 12px;border-radius:8px}
+#resetTask{display:inline-flex;align-items:center;gap:6px;border-color:#be914f;color:#ffcf87;background:#332b21;font-weight:650;white-space:nowrap}
+#resetTask svg{width:16px;height:16px}
+#resetTask:disabled{cursor:wait}
+#feeds{grid-template-columns:repeat(4,minmax(0,1fr))}
+#feeds img{aspect-ratio:4/3}
+#feeds .caption{font-size:12px;gap:6px}
+#feeds .caption small{display:none}
+body[data-layout=point] #feeds{grid-template-columns:repeat(2,minmax(0,1fr));max-width:min(100%,104vh);margin:auto;gap:8px}
+body[data-layout=point] #feeds .camera{border-radius:6px}
+body[data-layout=point] #feeds[data-arm=left] [data-cam=cam_left_wrist],
+body[data-layout=point] #feeds[data-arm=right] [data-cam=cam_right_wrist]{outline:2px solid #54dfbb;outline-offset:1px}
+#studioHead{flex-wrap:wrap}
+@media(min-width:900px){
+body[data-layout=point] #feeds[data-view=focus]{max-width:min(100%,165vh);grid-template-columns:1.1fr 1fr .56fr;grid-template-rows:1fr 1fr}
+body[data-layout=point] #feeds[data-view=focus] [data-cam=cam_head]{grid-area:1/1/3/2}
+body[data-layout=point] #feeds[data-view=focus] [data-cam=side]{grid-area:1/3}
+body[data-layout=point] #feeds[data-view=focus][data-arm=left] [data-cam=cam_left_wrist],
+body[data-layout=point] #feeds[data-view=focus][data-arm=right] [data-cam=cam_right_wrist]{grid-area:1/2/3/3}
+body[data-layout=point] #feeds[data-view=focus][data-arm=left] [data-cam=cam_right_wrist],
+body[data-layout=point] #feeds[data-view=focus][data-arm=right] [data-cam=cam_left_wrist]{grid-area:2/3}
+}
+@media(max-width:899px){#feeds{grid-template-columns:repeat(2,minmax(0,1fr))}#viewMode{display:none}}
+#remote,body[data-layout=stick] :is(#arms,#guide){display:none}
+body[data-layout=stick] #remote{display:block}
+#remote{--accent:#8fddf3;background:var(--card);border:1px solid var(--line);padding:12px 18px;border-radius:14px;margin-top:12px;user-select:none}
+#remote[data-side=right]{--accent:#ffca82}
+.driveHead,.driveFoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.driveHead{border-bottom:1px solid var(--line);padding-bottom:10px}
+.driveFoot{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:9px}
+#halt{background:#4c262b;color:#ffa39b;border-color:#a25454;padding:8px 18px}
+#driveState,#tcpLive,.driveMid button:active,.dial b{color:var(--accent)}
+.driveBody{display:grid;grid-template-columns:1fr minmax(270px,32%) 1fr;align-items:center;text-align:center;padding:12px 0}
+.driveBody h2{font-weight:600;font-size:14px}.driveBody small{color:var(--muted);margin-left:7px}
+.dial{width:206px;height:206px;position:relative;margin:3px auto 0;background:radial-gradient(circle,#192a31 0,#11191e 49%,#3d515a 50%,transparent 51%)}
+.dial b{position:absolute;font-size:14px;font-weight:500}
+.zone{position:absolute;inset:19px;cursor:grab;touch-action:none;border-radius:50%;background:linear-gradient(#ffffff25,#ffffff25) center/1px 90% no-repeat,linear-gradient(#ffffff25,#ffffff25) center/90% 1px no-repeat}
+.zone .front{border:2px solid var(--accent);box-shadow:0 5px 16px #0006}
+.zone:active{cursor:grabbing}
+.driveMid{display:grid;gap:12px;font:13px system-ui;font-variant-numeric:tabular-nums}
+.tilt,.grab{display:grid;align-items:center;gap:8px;grid-template-columns:1fr 1fr}
+.tilt{grid-template-columns:1fr 1.5fr 1fr}.tilt button{touch-action:none;font-size:18px;padding:6px}
+#closeGrip,.tilt button.held{background:var(--accent);color:#112328;font-weight:650}
+@media(max-width:760px){.driveBody{grid-template-columns:1fr 1fr}.driveMid{grid-area:2/1/3/3;margin:6px auto;width:min(100%,370px)}#remote{padding:10px}.dial{width:clamp(126px,40vw,206px);height:clamp(126px,40vw,206px)}.dial b{font-size:11px}.dial .west{left:0}.dial .east{right:0}.dial .north{top:0}.dial .south{bottom:0}.zone{inset:12px}.driveBody small{display:none}}
+#connection[data-health=retry]{color:#ffc067}
+#connection[data-health=offline]{color:#ff968c}
+body[data-stale] #feeds{opacity:.6}
+body[data-stale] #feeds img{pointer-events:none}
+</style>
+<header><span class="brand"><b>◈</b>Mindive<small>仿真控制台</small></span><nav class="switch" id="layouts" aria-label="控制台布局"><button data-layout="jog">点动</button><button data-layout="stick">摇杆</button><button data-layout="point">SuperServo</button></nav><div id="timer" title="首条有效操作开始，含暂停和思考时间。三块积木叠好即停止，无需回位。"><span id="timerLabel">任务用时</span> <time id="elapsed">00:00.0</time></div><button id="resetTask" title="停止双臂并恢复积木、夹爪、路线和计时器到本局初始状态" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg><span id="resetText" aria-live="polite">重置任务</span></button><span id="connection" class="pill">正在连接</span></header>
+<main>
+<div class="toolbar">
+<dl><dt>环境</dt><dd id="mode">—</dd><dt>任务</dt><dd id="task">—</dd><dt>状态</dt><dd id="status">—</dd><dt>指令</dt><dd id="ticks">0</dd></dl>
+<div class="buttons"><button class="primary" data-op="run" disabled>运行</button><button data-op="pause" disabled>暂停</button><button data-op="step" disabled>单步</button></div>
+</div>
+<p id="notice" role="status"></p>
+<div id="studioHead"><strong>X5　/　ROUTE</strong><button id="routeTitle" title="Switch arm · Ctrl+1 / Ctrl+2">Stack Blocks / Left</button>
+<div class="switch" id="viewMode"><button data-view="focus">突出操作臂</button><button data-view="grid">四格等大</button></div>
+<label><input type="checkbox" id="depthMode" checked> Depth</label>
+<label title="网络稳定时可选原分辨率 RGB，深度始终按原始帧查询"><input type="checkbox" id="fullRGB"> 高清</label>
+<a href="/prompt" target="_blank">Skydive Prompt ↗</a><strong id="modeState">HOME</strong></div>
+<div id="workspace"><section aria-label="相机监控"><div class="bar"><div><h2>相机监控</h2><span id="count">0 路</span></div></div><div id="feeds"><p class="empty">等待相机帧</p></div></section>
+<section id="remote" data-side="left">
+<div class="driveHead">
+<div class="switch"><button data-side="left">左臂</button><button data-side="right">右臂</button></div>
+<span id="driveState">连接中</span>
+<div class="switch"><button data-speed="fine">精细</button><button data-speed="normal">标准</button><button data-speed="large">快速</button></div>
+<button id="halt">停止运动　Esc</button>
+</div>
+<div class="driveBody">
+<div><h2>平面移动 <small>X / Y</small></h2>
+<div class="dial"><b class="north">前</b><b class="west">左</b><b class="east">右</b><b class="south">后</b><div id="xy" class="zone"></div></div></div>
+<div class="driveMid">
+<output id="tcpLive"></output>
+<div class="tilt"><button data-axis="4" data-dir="-1">−</button>俯仰 Y<button data-axis="4" data-dir="1">＋</button>
+<button data-axis="3" data-dir="-1">−</button>横滚 X<button data-axis="3" data-dir="1">＋</button></div>
+<output id="gripLive"></output>
+<div class="grab"><button id="openGrip">张开</button><button id="closeGrip">闭合并保持</button></div>
+</div>
+<div><h2>升降与转向 <small>Z / 偏航</small></h2>
+<div class="dial"><b class="north">升</b><b class="west">↶</b><b class="east">↷</b><b class="south">降</b><div id="zy" class="zone"></div></div></div>
+</div>
+<div class="driveFoot"><span>轻推微调 · 松手停止 · 夹爪独立保持</span><label><input type="checkbox" id="gamepad"> 手柄模式　按住 LB 操控 · A 闭合 / B 张开</label></div>
+</section>
+<div id="guide" class="bar"><h2>双臂操控</h2><span>暂停后操控 · 摇杆推得越远，步幅越大，松手回中</span></div>
+<section id="arms" aria-label="双臂操控"></section>
+<aside id="planner" data-arm="left">
+<div class="strip"><button id="tcp" title="Toggle Ready / Home">TCP mm</button><span id="opening"></span><span id="clock"></span></div>
+<div class="landmark"><label for="route">Full route: X Y Z mm, seconds, pass/stop/close/open　 |　 Ctrl+Enter submit　 |　 Ctrl+1/2 arms　 |　 Ctrl+K patch</label></div>
+<div class="routeGrid">
+<div><textarea id="route" rows="9" wrap="off" spellcheck="false" aria-label="Full route"></textarea></div>
+<div><div class="strip"><strong id="progress">READY</strong><span id="locks"></span></div>
+<div class="strip"><button class="primary" data-cmd="run">Run / Update</button><button data-cmd="pause">Pause</button><button data-cmd="resume">Resume</button><button data-cmd="reset" title="仅清空所选臂的路线草稿，不重置任务">Clear draft</button></div>
+<div class="strip"><label>Speed × <input id="speed" type="number" min=".25" max="5" step="any" value="3"></label>
+<label for="patch">Patch:　#　X　Y　Z　seconds　action</label></div>
+<div class="strip"><input id="patch" placeholder="Row number + replacement waypoint"><button data-cmd="patch">Update row</button></div></div>
+</div>
+<div id="surface" role="status"></div><div id="feedback" role="status"></div>
+</aside></div>
+<details><summary>高级 · RoboDojo 动作字典</summary><label for="action">输入当前任务的动作字典</label><textarea id="action" rows="4" spellcheck="false" placeholder='{"动作键名":[0.0]}'></textarea><button data-op="action" disabled>应用动作</button></details>
+</main>
+<dialog id="zoom"><button id="close">关闭</button><img id="large" alt=""></dialog>
+<script src="/vendor/nipplejs.js"></script>
+<script>
+const el = id => document.getElementById(id);
+
+const armModes = {left:'cartesian',right:'cartesian'};
+const armLabels = {left:'左臂',right:'右臂'};
+const cameraLabels = {cam_head:'头部相机',side:'斜侧相机',cam_left_wrist:'左腕相机',cam_right_wrist:'右腕相机'};
+const stepLabels = {fine:'1 mm / 1°',normal:'5 mm / 3°',large:'15 mm / 8°'};
+const panel = side => el('arms').querySelector('[data-arm="'+side+'"]');
+function jogButton(kind, axis, direction, label, accessible = label) {
+  return `<button type="button" data-op="jog" data-kind="${kind}" data-axis="${axis}" data-direction="${direction}" aria-label="${accessible}" disabled>${label}</button>`;
+}
+function axisGroup(title, kind, names, offset=0) {
+  return `<div class="axis-group"><h3>${title}</h3>${names.map(([label,minus,plus], index) => {
+    const axis = offset + index;
+    return `<div class="axis"><span class="axis-label">${label}<small data-reading="${kind}-${axis}">—</small></span>${jogButton(kind,axis,-1,minus,label+' '+minus)}${jogButton(kind,axis,1,plus,label+' '+plus)}</div>`;
+  }).join('')}</div>`;
+}
+function renderMode(side) {
+  const card=panel(side);
+  const modes=armModes;
+  const mode=modes[side];
+
+  const tabs=card.querySelector('.tabs');
+  const options={cartesian:'末端',joint:'关节'};
+  tabs.innerHTML=Object.entries(options).map(([key,name])=>`<button data-mode="${key}" aria-pressed="${mode===key}">${name}</button>`).join('');
+  for(const tab of tabs.children) tab.onclick=()=>{
+    releaseAll();
+    modes[side]=tab.dataset.mode;
+    renderMode(side);
+  };
+  const body=card.querySelector('.jog-layout');
+
+  const joints=Array.from({length:6},(_,i)=>['J'+(i+1),'−','+']);
+  body.innerHTML=mode==='joint'
+    ? axisGroup('关节 1–3','joint',joints.slice(0,3))+axisGroup('关节 4–6','joint',joints.slice(3),3)
+    : axisGroup('位置 · 场景坐标','position',[['X','左','右'],['Y','后退','前进'],['Z','下降','上升']])
+      + axisGroup('旋转 · 场景坐标','rotation',[['绕 X','−','+'],['绕 Y','−','+'],['绕 Z','−','+']]);
+  updateTelemetry(current?.arms);
+  controls();
+}
+for(const [side,label] of Object.entries(armLabels)) {
+  const card=document.createElement('article');
+  card.className='arm'; card.dataset.arm=side; card.setAttribute('aria-label',label);
+  card.innerHTML=`<div class="arm-header"><h2>${label}</h2>
+    ${jogButton('home',0,1,'回初始位')}</div>
+    <div class="arm-options"><div class="tabs" aria-label="控制模式"></div>
+      <label class="preset">步长 <select aria-label="${label}步长"><option value="fine">精细</option><option value="normal" selected>标准</option><option value="large">大步</option></select> <span class="step-size"></span></label></div>
+    <div class="jog-layout"></div>
+    <div class="arm-gripper"><span>夹爪</span><meter min="0" max="100" value="0" aria-label="${label}夹爪开度"></meter><output>—</output>
+      ${jogButton('gripper',0,1,'张开')}${jogButton('gripper',0,-1,'闭合')}</div>`;
+  el('arms').append(card);
+  const select=card.querySelector('select');
+  const describe=()=>{card.querySelector('.step-size').textContent=stepLabels[select.value];};
+  select.onchange=()=>{releaseAll();describe();}; describe();
+}
+
+const planner=el('planner'),editor=el('route'), drafts={left:'',right:''};
+function chooseView(mode){
+  el('feeds').dataset.view=mode;
+  for(const b of el('viewMode').children)b.setAttribute('aria-pressed',b.dataset.view===mode);
+  try{localStorage.setItem('robodojo.view',mode)}catch{}
+}
+for(const b of el('viewMode').children)b.onclick=()=>chooseView(b.dataset.view);
+let initialView='focus';
+try{if(localStorage.getItem('robodojo.view')==='grid')initialView='grid'}catch{}
+chooseView(initialView);
+let layout='point', picked, submitted, firstSync=true;
+const active=()=>['moving','paused'].includes(current?.studio?.status);
+const side=()=>planner.dataset.arm;
+const rowsText=rows=>rows.map(r=>r.join(' ')).join('\n');
+const patches={left:'',right:''};
+function chooseArm(arm){
+  drafts[side()]=editor.value;
+  patches[side()]=el('patch').value;
+  planner.dataset.arm=arm;
+  editor.value=drafts[arm];
+  el('patch').value=patches[arm];
+  controls();
+}
+function drawPlans(plan){
+  if(layout!=='point')return;
+  for(const [name,{card}] of cameras){
+    const canvas=card.querySelector('canvas'), matrix=current?.projections?.[name];
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,960,720);
+    if(!matrix||!plan?.busy)continue;
+    const project=p=>{
+      const [x,y,z]=matrix.map(r=>r[0]*p[0]+r[1]*p[1]+r[2]*p[2]+r[3]);
+      return z>1?[960*x/z,720*y/z]:null;
+    };
+    ctx.beginPath();
+    let connected=false;
+    for(const p of plan.path){
+      const q=project(p);
+      if(q)ctx[connected?'lineTo':'moveTo'](...q);
+      connected=!!q;
+    }
+    ctx.lineJoin='round';ctx.lineCap='round';
+    ctx.strokeStyle='#053132';ctx.lineWidth=10;ctx.stroke();
+    ctx.strokeStyle='#54dfbb';ctx.lineWidth=6;ctx.stroke();
+    ctx.font='bold 17px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+    plan.rows.forEach((p,i)=>{
+      if(i<plan.done)return;
+      const q=project(p);if(!q)return;
+      ctx.beginPath();ctx.arc(...q,16,0,2*Math.PI);
+      ctx.fillStyle='#101922';ctx.fill();
+      ctx.lineWidth=2;ctx.strokeStyle=ctx.fillStyle='#ffc067';ctx.stroke();ctx.fillText(i+1,...q);
+    });
+  }
+}
+function highlight(){
+  const p=current?.studio?.plans?.[side()],h=20.3;
+  if(!p?.rows.length){editor.style.backgroundImage='none';return;}
+  const lock=(p?.locked||0)*h+9-editor.scrollTop;
+  const end=lock+(p?.busy&&!p.hold&&!p.pose&&p.locked===p.done?h:0);
+  editor.style.backgroundImage='linear-gradient(to bottom,#33414e '+lock+'px,#135c50 '+lock+'px '+end+'px,transparent '+end+'px)';
+}
+editor.onscroll=highlight;
+function routeState(){
+  const s=current?.studio;
+  if(firstSync&&s?.plans&&current?.arms&&current.status!=='resetting'){
+    firstSync=false;
+    if(active())planner.dataset.arm=s.arm;
+    for(const k of ['left','right'])if(s.plans[k].rows.length)drafts[k]=rowsText(s.plans[k].rows);
+    editor.value=drafts[side()];
+    if(active())el('speed').value=s.plans[side()].rate;
+  }
+  const a=current?.arms?.[side()],p=s?.plans?.[side()],ready=!resetInProgress&&!!p&&!!a&&current.status==='paused';
+  const paused=s?.status==='paused',busy=!!p?.busy;
+  const state=paused?'PAUSED':p?.status.toUpperCase()||'OFFLINE';
+  const ok={run:s?.ready?.[side()]&&!p?.pose,patch:busy&&p.locked<p.rows.length,
+            pause:s?.status==='moving',resume:paused,reset:!busy};
+  for(const b of document.querySelectorAll('[data-cmd]'))b.disabled=!ready||sending||!!pending||!ok[b.dataset.cmd];
+  el('tcp').disabled=!ready||busy||sending||!!pending;
+  el('tcp').textContent='TCP mm    '+(a?.tcp?a.tcp.map((v,i)=>'XYZ'[i]+' '+v.toFixed(1)).join('    '):'—');
+  el('opening').textContent=a?.gap!=null?'Grip  '+a.gap.toFixed(1)+' mm   |   '+(a.dual==null?'Contact unavailable':a.dual?'Both contacts':'No dual contact'):'';
+  el('opening').style.color=a?.dual?'#54dfbb':'';
+  el('routeTitle').textContent=(current?.task||'X5')+'   /   '+(side()==='left'?'Left':'Right')+'   |   1/1';
+  el('clock').textContent='Commands '+(current?.timer?.commands||0)+'    |    Sim '+(current?.simTime||0).toFixed(2)+' s'+(current?.perf?'   |   RTF '+current.perf.rtf.toFixed(2)+'×':'');
+  el('clock').title=current?.perf?'本次动作平均仿真倍率 · 不含暂停 · 每步计算 '+current.perf.stepMs+' ms · 每次四路取帧 '+current.perf.captureMs+' ms':'RTF 为仿真时间与实际执行时间的比值';
+  el('modeState').textContent=state+'   '+(p?.done||0)+' / '+(p?.rows.length||0);
+  el('progress').textContent=p?p.done+'/'+p.rows.length+' reached   |   '+p.edits+' edits':'';
+  el('locks').textContent=busy&&!p.pose?(p.hold?'Grip hold':'Row '+(p.done+1))+'   |   '+p.remaining.toFixed(2)+' s   |   '+(p.locked<p.rows.length?'Patch '+(p.locked+1)+'+':'Locked'):'';
+  el('feedback').textContent=!ready?'Wait for paused simulation':p.message||'Plan the full sequence per arm. Run / Update once. Patch future rows while moving if needed.';
+  for(const b of el('layouts').children)b.disabled=active()&&b.dataset.layout!=='point';
+  el('feeds').dataset.arm=side();
+  drawPlans(p);highlight();
+}
+function submit(cmd){
+  if(resetInProgress || sending || pending || !current || current.status!=='paused')return;
+  if(cmd==='run' && !editor.value.trim()){commandError='Enter at least two waypoints';controls();return;}
+  const text=cmd==='patch'?el('patch').value.trim():editor.value.trim();
+  const arm=side();
+  if(cmd==='patch'){
+    const lines=editor.value.trimEnd().split(/\n/);
+    if(lines.length!==current.studio.plans[arm].rows.length||lines.some(x=>!x.trim())){
+      commandError='Draft row count changed. Use Run / Update for a full revision.';controls();return;
+    }
+  }
+  submitted={cmd,text,arm};
+  send({op:'studio',cmd,arm,text,rate:Number(el('speed').value)});
+}
+function confirmStudio(s){
+  const job=submitted;
+  submitted=null;
+  if(!job||s.error)return;
+  const visible=job.arm===side();
+  if(job.cmd==='patch'){
+    const index=Number(job.text.split(/\s+/)[0])-1;
+    const lines=(visible?editor.value:drafts[job.arm]).trim().split(/\n/);
+    if(lines.length===s.studio.plans[job.arm].rows.length){
+      lines[index]=s.studio.plans[job.arm].rows[index].join(' ');
+      drafts[job.arm]=lines.join('\n');
+    }
+    patches[job.arm]='';
+    if(visible){editor.value=drafts[job.arm];el('patch').value='';}
+  }
+  if(job.cmd==='reset'){
+    drafts[job.arm]=patches[job.arm]='';
+    if(visible){editor.value='';el('patch').value='';}
+  }
+}
+for(const b of document.querySelectorAll('[data-cmd]'))b.onclick=()=>submit(b.dataset.cmd);
+
+el('routeTitle').onclick=()=>chooseArm(side()==='left'?'right':'left');
+el('tcp').onclick=()=>submit(current?.studio.ready[side()]?'home':'ready');
+document.addEventListener('keydown',e=>{
+  if(layout!=='point'||e.repeat)return;
+  const key=e.key.toLowerCase();
+  if(key==='escape'&&active()){e.preventDefault();el('planner').querySelector('[data-cmd=pause]').click();return;}
+  if(key==='enter' && document.activeElement===el('patch')){e.preventDefault();el('planner').querySelector('[data-cmd=patch]').click();return;}
+  if(!e.ctrlKey&&!e.metaKey)return;
+  if(!['1','2','enter','k','l','r','h'].includes(key))return;
+  e.preventDefault();
+  if(key==='1'||key==='2')chooseArm(key==='1'?'left':'right');
+  else if(key==='l')editor.focus();
+  else if(key==='r'||key==='h'){if(!el('tcp').disabled)submit(key==='r'?'ready':'home');}
+  else if(key==='k')el('patch').focus();
+  else el('planner').querySelector('[data-cmd='+({enter:'run',r:'ready',h:'home'})[key]+']').click();
+});
+const depthCache=new Map();
+function cacheDepth(name,rev,bytes){
+  if(!window.DecompressionStream)return;
+  const key=name+':'+rev;
+  const end=bytes.indexOf(10);
+  const [w,h,K,T,z0]=JSON.parse(new TextDecoder().decode(bytes.subarray(0,end)));
+  const stream=new Blob([bytes.subarray(end+1)]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const promise=new Response(stream).arrayBuffer().then(buffer=>{
+    const raw=new Uint16Array(buffer);
+    if(raw.length!==w*h)throw Error('Invalid depth frame');
+    return (x,y)=>{
+      const u=Math.floor(x*w),v=Math.floor(y*h),z=raw[v*w+u]/10000;
+      if(!z)throw Error('No surface depth');
+      const ray=[(u+.5-K[0][2])/K[0][0],-(v+.5-K[1][2])/K[1][1],-1];
+      const xyz=T.slice(0,3).map((row,i)=>1000*(row[3]-(i===2?z0:0)+
+        z*(ray[0]*row[0]+ray[1]*row[1]+ray[2]*row[2])));
+      return {pixel:[u,v],xyz};
+    };
+  }).catch(()=>null);
+  depthCache.set(key,promise);
+  while(depthCache.size>16)depthCache.delete(depthCache.keys().next().value);
+}
+let pickId=0;
+async function pickSurface(image,name,e){
+  if(document.body.hasAttribute('data-stale')||!el('depthMode').checked||!image.dataset.rev||!image.naturalWidth)return;
+  const box=image.getBoundingClientRect();
+  const scale=Math.min(box.width/image.naturalWidth,box.height/image.naturalHeight);
+  const x=.5+(e.clientX-box.left-box.width/2)/(scale*image.naturalWidth);
+  const y=.5+(e.clientY-box.top-box.height/2)/(scale*image.naturalHeight);
+  if(!(x>=0&&x<1&&y>=0&&y<1))return;
+  const id=++pickId;
+
+  el('surface').textContent='Measuring…';
+  try{
+    const v=image.dataset.rev;
+    const local=await depthCache.get(name+':'+v);
+    let data;
+    if(local)data=local(x,y);
+    else{
+    const res=await fetch('/api/pick?'+new URLSearchParams({cam:name,x,y,v}),{signal:AbortSignal.timeout(3000)});
+    data=await res.json();
+    if(!res.ok)throw Error(data.error);
+    }
+    if(id!==pickId)return;
+    picked=data.xyz.map(n=>n.toFixed(1)).join(' ');
+    el('surface').textContent='Surface from '+name+'  ['+data.pixel.join(', ')+']   •   XYZ mm:  '+picked+'   •   Edit Z for clearance before moving.';
+
+    for(const c of cameras.values())c.card.querySelector('.marker')?.remove();
+    const marker=document.createElement('span');
+    marker.className='marker';marker.style.left=(e.clientX-box.left)+'px';marker.style.top=(e.clientY-box.top)+'px';
+    image.parentNode.append(marker);
+  }catch(err){if(id===pickId)el('surface').textContent=err.message;}
+}
+el('depthMode').onchange=()=>{
+  depthCache.clear();
+  pickId++;
+  el('surface').textContent=el('depthMode').checked?'':'NoDepth · Camera views are read-only.';
+  for(const {card} of cameras.values())card.querySelector('.marker')?.remove();
+};
+el('fullRGB').onchange=()=>{
+  waitingFrameAt=videoFailures=0;
+  video?.close();
+};
+function chooseLayout(next){
+  releaseAll();
+
+  const switching=layout!==next;
+  layout=document.body.dataset.layout=next;
+  if(switching){
+    if(el('fullRGB').checked)video?.close();pickId++;el('surface').textContent='';
+    if(current)showFrames(current.cameras,current.revision);
+  }
+  if(next==='point')editor.focus({preventScroll:true});
+  for(const b of el('layouts').children) b.setAttribute('aria-pressed',b.dataset.layout===next);
+  el('guide').querySelector('span').textContent=next==='jog'?'暂停后操控 · 每次点击微调一步':'暂停后操控 · 摇杆推得越远，步幅越大，松手回中';
+  if(next==='jog')for(const side of Object.keys(armLabels))renderMode(side);
+  if(next==='stick')linkDrive();
+  else if(channel){channel.close();channel=null;stamp=0;}
+  initSticks();controls();
+  try{localStorage.setItem('robodojo.layout',next);}catch{}
+}
+for(const b of el('layouts').children) b.onclick=()=>chooseLayout(b.dataset.layout);
+function updateTelemetry(arms) {
+  for(const side of Object.keys(armLabels)) {
+    const card=panel(side);
+    const state=arms?.[side];
+    for(const reading of card.querySelectorAll('[data-reading]')) {
+      const [kind,index]=reading.dataset.reading.split('-');
+      const value=state?.[kind==='joint'?'joints':kind]?.[Number(index)];
+      reading.textContent=Number.isFinite(value)?value.toFixed(1)+(kind==='position'?' mm':'°'):'—';
+    }
+    card.querySelector('meter').value=state?.opening ?? 0;
+    card.querySelector('.arm-gripper output').textContent=state ? state.opening+'%'+(state.openingTarget!=null?' · 目标 '+state.openingTarget+'%':'') : '—';
+  }
+}
+
+const cameras = new Map();
+const states = {booting:'启动中', resetting:'重置中', paused:'已暂停', running:'运行中'};
+let revision = -1, focused, pending, sending = false, commandError = '', sourceError = '', current;
+const frameURL = name => '/frame/' + encodeURIComponent(name) + '?v=' + revision;
+function available(side) {
+  return !resetInProgress && !active() && current?.status==='paused' && !!current.arms?.[side] && !document.hidden;
+}
+function controls(){
+  const resetting=resetInProgress||current?.status==='resetting';
+  el('resetTask').disabled=resetting||!['running','paused'].includes(current?.status);
+  el('resetText').textContent=resetting?'正在重置…':'重置任务';
+  routeState();
+  driveUI();
+  for(const button of document.querySelectorAll('[data-op]')){
+    const op = button.dataset.op;
+    button.disabled = resetting || active() || driving || !current || sending || !!pending || !['running','paused'].includes(current.status) ||
+      (current.status === 'running' && ['run','step','action','jog'].includes(op)) ||
+      (op === 'pause' && current.status !== 'running') ||
+      (op === 'jog' && !current?.arms?.[button.closest('.arm').dataset.arm]);
+  }
+  el('notice').textContent = commandError || sourceError;
+}
+let videoFailures=0, waitingFrameAt=0, lastFallback=0;
+let video, previewRevision=-1, reconnectTimer;
+const previews=new Map();
+function drawPreviews(){
+  if(!current || !cameras.size || previewRevision<0) return;
+  for(const [name,camera] of cameras){
+    const url=previews.get(name);
+    if(url && camera.image.src!==url && previewRevision>=Number(camera.image.dataset.rev||0)){
+      camera.image.dataset.nextRev=previewRevision;camera.image.src=url;
+    }
+  }
+  el('count').textContent=cameras.size+' 路 · '+(layout==='point'&&el('fullRGB').checked?'高清':'流畅');
+}
+function connectVideo(){
+  if(!['127.0.0.1:8771','127.0.0.1:8791'].includes(location.host) || document.hidden || video) return;
+  const socket=video=new WebSocket('ws://127.0.0.1:'+(+location.port+1)+'/'+(layout==='point'&&el('fullRGB').checked?'route':''));
+  socket.binaryType='arraybuffer';
+  socket.onmessage=event=>{
+    if(socket!==video||socket.readyState!==1)return;
+    if(current?.status==='resetting'){socket.send('next');return;}
+    try{
+    const data=new Uint8Array(event.data);
+    let offset=data.indexOf(10);
+    const [rev,names,sizes,depthSizes=[]]=JSON.parse(new TextDecoder().decode(data.subarray(0,offset)));
+    offset++;
+    previewRevision=rev;
+    for(const url of previews.values()) URL.revokeObjectURL(url);
+    previews.clear();
+    names.forEach((name,i)=>{
+      const frame=new Blob([data.subarray(offset,offset+sizes[i])],{type:'image/jpeg'});
+      previews.set(name,URL.createObjectURL(frame));
+      offset+=sizes[i];
+    });
+    depthSizes.forEach((size,i)=>{
+      if(size&&el('depthMode').checked)cacheDepth(names[i],rev,data.subarray(offset,offset+size));
+      offset+=size;
+    });
+    drawPreviews();
+    waitingFrameAt=0;videoFailures=0;
+    }catch(error){
+      console.warn('Video frame rejected',error);
+    }finally{
+      if(socket.readyState===1)socket.send('next');
+    }
+  };
+  socket.onclose=()=>{
+    if(video!==socket)return;
+    if(layout==='point' && el('fullRGB').checked && socket.code!==1000 && socket.code!==1005)
+      el('fullRGB').checked=false;
+    video=undefined;
+    previewRevision=-1;
+    revision=-1;
+    clearTimeout(reconnectTimer);
+    reconnectTimer=setTimeout(connectVideo,Math.min(4000,300*2**Math.min(videoFailures++,4)));
+  };
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) video?.close(); else connectVideo();
+});
+function showFrames(names, nextRevision) {
+  const preferred=['cam_head','side','cam_left_wrist','cam_right_wrist'];
+  if(names.includes('cam_head'))names=preferred.filter(name=>names.includes(name));
+  for(const [name, camera] of cameras){
+    if(!names.includes(name)){camera.card.remove();cameras.delete(name);}
+  }
+  if(!names.length){
+    el('feeds').innerHTML = '<p class="empty">等待相机帧</p>';
+    if(el('zoom').open) el('zoom').close();
+  } else {
+    el('feeds').querySelector('.empty')?.remove();
+  }
+  names.forEach((name,index) => {
+    if(cameras.has(name)) return;
+    const card = document.createElement('article');
+    card.className = 'camera';card.dataset.cam=name;
+    card.innerHTML = '<img tabindex="0"><canvas width="960" height="720"></canvas><div class="caption"><span></span><small></small></div>';
+    const image = card.querySelector('img');
+    image.alt = name;
+    card.querySelector('span').textContent = cameraLabels[name] || name.toUpperCase();
+    card.querySelector('small').textContent = 'CAM ' + String(index + 1).padStart(2,'0');
+    image.onload=()=>{
+      image.dataset.rev=image.src.startsWith('blob:')?image.dataset.nextRev:new URL(image.src).searchParams.get('v');
+      card.querySelector('.marker')?.remove();
+    };
+    image.onclick = event => {
+      if(layout==='point')return pickSurface(image,name,event);
+      focused = name;
+      el('large').alt = name;
+      el('large').src = frameURL(name);
+      el('zoom').showModal();
+    };
+    image.onkeydown = event => {if(event.key === 'Enter') image.click();};
+    el('feeds').append(card);
+    cameras.set(name,{card,image});
+  });
+  if(revision !== nextRevision){
+    revision = nextRevision;
+    if(el('zoom').open) el('large').src = frameURL(focused);
+  }
+  // Only fall back if the video channel stops making progress. Being one
+  // frame behind is normal and shouldn't flood the control tunnel with JPEGs.
+  const now=performance.now();
+  if(!names.length||previewRevision>=revision||document.hidden){
+    waitingFrameAt=0;
+  }else{
+    if(!waitingFrameAt)waitingFrameAt=now;
+    const stalled=now-waitingFrameAt;
+    if(stalled>12000 && video && video.readyState<2){
+      const stale=video;video=undefined;stale.close();connectVideo();waitingFrameAt=now;
+    }
+    if((stalled>6500 || (!video && stalled>2200)) && now-lastFallback>4000){
+      lastFallback=now;
+      for(const [name,camera] of cameras){
+        const url=frameURL(name);
+        if(!camera.image.src.endsWith(url) && Number(camera.image.dataset.rev??-1)<revision)
+          camera.image.src=url;
+      }
+    }
+  }
+  el('count').textContent = names.length + ' 路';
+  if(names.length && previewRevision>=0 && (!waitingFrameAt||now-waitingFrameAt<5500))drawPreviews();
+  if(waitingFrameAt && now-waitingFrameAt>=5500)el('count').textContent='视频延迟 · 正在恢复';
+}
+el('close').onclick = () => el('zoom').close();
+const remote=el('remote'), axes=Array(6).fill(0), held=new Set();
+let lastStop=-Infinity, directUntil=0;
+const linkLimit=210;
+let hand='left', speed='normal', channel, stamp=0, lastPulse=0, driving=false, fault='', padArmed=false;
+const game=el('gamepad');
+const readyDrive=()=>layout==='stick' && available(hand) && !pending && !sending && channel?.readyState===1 && performance.now()-lastPulse<linkLimit && !!stamp;
+function curve(x,y,dead=.08){
+  const r=Math.hypot(x,y);
+  if(r<=dead)return [0,0];
+  const t=(Math.min(1,r)-dead)/(1-dead);
+  const gain=t*(.22+.78*t)/r;
+  return [x*gain,y*gain];
+}
+function drive(){
+  if(!axes.some(Boolean)||!readyDrive()){
+    if(driving && channel?.readyState===1)channel.send('null');
+    if(driving)lastStop=performance.now();
+    driving=false;
+    return;
+  }
+  // A press between two pulses may see an old challenge. Wait for a
+  // fresh pulse instead of sending a stale sample at the start of a gesture.
+  if(lastPulse<=lastStop || performance.now()-lastPulse>30)return;
+  if(channel.bufferedAmount>512)return releaseAll();
+  channel.send(JSON.stringify({stamp,arm:hand,speed,axes}));
+  driving=true;
+}
+function releaseAll(){
+  axes.fill(0);held.clear();padArmed=false;
+  document.querySelectorAll('.held').forEach(b=>b.classList.remove('held'));
+  drive();
+}
+function linkDrive(){
+  if(layout!=='stick'||document.hidden||channel)return;
+  const bridge=location.host==='127.0.0.1:8791' && performance.now()>=directUntil;
+  const socket=channel=new WebSocket('ws://'+location.hostname+':'+(+location.port+(bridge?3:2))+'/stick');
+  let received=false;
+  const openedAt=performance.now();
+  const watchdog=setInterval(()=>{
+    if(socket!==channel){clearInterval(watchdog);return;}
+    const gap=performance.now()-Math.max(openedAt,lastPulse);
+    if(gap>linkLimit && (driving||held.size)){
+      releaseAll();fault='遥控信号延迟，已停止，请重新推杆';
+    }
+    if(gap>2500){
+      clearInterval(watchdog);
+      if(bridge&&!received)directUntil=performance.now()+30000;
+      channel=null;stamp=0;releaseAll();socket.close();linkDrive();
+    }
+  },80);
+  socket.onmessage=e=>{
+    if(channel!==socket)return;
+    if(!received){
+      received=true;
+      el('driveState').title=bridge?'遥控 · 延迟补偿通道':'遥控 · 直连通道';
+    }
+    if(driving && performance.now()-lastPulse>linkLimit){
+      releaseAll();fault='遥控信号延迟，已停止，请重新推杆';
+    }
+    stamp=Number(e.data);lastPulse=performance.now();
+    if(axes.some(Boolean))drive();
+  };
+  socket.onclose=e=>{
+    clearInterval(watchdog);
+    if(socket!==channel)return;
+    const interrupted=driving||held.size>0;
+    channel=null;stamp=0;releaseAll();
+    if(bridge&&!received)directUntil=performance.now()+30000;
+    fault=e.reason||(interrupted?'遥控已停止，请重新推杆':'');
+    setTimeout(linkDrive,received?450:250);
+  };
+}
+function driveUI(){
+  if(layout!=='stick')return;
+  const a=current?.arms?.[hand], ok=readyDrive();
+  remote.dataset.side=hand;
+  for(const b of remote.querySelectorAll('button[data-side],button[data-speed]'))
+    b.setAttribute('aria-pressed',b.dataset.side===hand||b.dataset.speed===speed);
+  el('driveState').textContent=!stamp?'遥控连接中…':!available(hand)?'请先暂停仿真或结束路线':fault||(!ok?'等待确认':driving?'● 操控中':game.checked?'等待 LB + 摇杆':'● 就绪');
+  el('tcpLive').textContent=a?'XYZ　'+(a.tcp||a.position).map(v=>v.toFixed(1)).join('　')+' mm':'—';
+  el('gripLive').textContent=a?'夹爪　'+(a.gap!=null?a.gap+' mm':a.opening+'%')+(a.dual==null?'':a.dual?' · 双侧接触':' · 未双侧接触'):'—';
+  el('openGrip').disabled=el('closeGrip').disabled=!ok||driving;
+  for(const b of remote.querySelectorAll('[data-axis]'))b.disabled=!ok||game.checked;
+}
+for(const b of remote.querySelectorAll('button[data-side],button[data-speed]'))b.onclick=()=>{
+  releaseAll();fault='';hand=b.dataset.side||hand;speed=b.dataset.speed||speed;driveUI();
+};
+let managers=[];
+function initSticks(){
+  managers.forEach(m=>m.destroy());managers=[];
+  if(layout!=='stick')return;
+  for(const id of ['xy','zy']){
+    const zone=el(id);
+    const m=nipplejs.create({zone,mode:'static',position:{left:'50%',top:'50%'},size:zone.clientWidth*.83,
+      color:'#9ab9c6',restOpacity:.85,fadeTime:80,threshold:0});
+    managers.push(m);
+    const set=(x,y)=>{if(id==='xy'){axes[0]=x;axes[1]=y;}else{axes[2]=y;axes[5]=-x;}};
+    m.on('start',()=>{if(readyDrive()&&!game.checked){held.add(id);fault='';}});
+    m.on('move',(_,d)=>{
+      if(!held.has(id))return;
+      set(...curve(d.vector.x,d.vector.y));
+      if(!driving || !axes.some(Boolean))drive();
+    });
+    m.on('end',()=>{if(held.delete(id)){set(0,0);drive();}});
+  }
+}
+for(const b of remote.querySelectorAll('[data-axis]')){
+  b.onpointerdown=e=>{
+    if(!readyDrive()||game.checked||e.button!==0)return;
+    fault='';b.setPointerCapture(e.pointerId);b.classList.add('held');
+    axes[b.dataset.axis]=+b.dataset.dir;drive();
+  };
+  b.onlostpointercapture=b.onpointercancel=b.onpointerup=()=>{
+    if(b.classList.contains('held')){
+      b.classList.remove('held');
+      if(axes[b.dataset.axis]===+b.dataset.dir){axes[b.dataset.axis]=0;drive();}
+    }
+  };
+}
+function grip(direction){
+  if(readyDrive()&&!driving){fault='';send({op:'jog',arm:hand,kind:'gripper',axis:0,direction,preset:'normal'});}
+}
+el('openGrip').onclick=()=>grip(1);
+el('closeGrip').onclick=()=>grip(-1);
+el('halt').onclick=releaseAll;
+game.onchange=releaseAll;
+let previousButtons=[];
+window.addEventListener('pointercancel',releaseAll);
+function pollPad(){
+  if(!game.checked || layout!=='stick')return;
+  const pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.mapping==='standard');
+  if(!pad||!readyDrive()||!document.hasFocus()){releaseAll();return;}
+  const buttons=pad.buttons.map(b=>b.pressed);
+  if(!buttons[4]){
+    if(driving)releaseAll();
+    padArmed=pad.axes.slice(0,4).every(v=>Math.abs(v)<.14);
+  }else if(padArmed){
+    fault='';
+    [axes[0],axes[1]]=curve(pad.axes[0],-pad.axes[1],.16);
+    [axes[5],axes[2]]=curve(-pad.axes[2],-pad.axes[3],.16);
+    if(!axes.some(Boolean)){
+      drive();
+      if(buttons[0]&&!previousButtons[0])grip(-1);
+      else if(buttons[1]&&!previousButtons[1])grip(1);
+    }
+  }
+  previousButtons=buttons;
+}
+setInterval(pollPad,20);
+for(const type of ['blur','pagehide','resize','gamepaddisconnected'])window.addEventListener(type,releaseAll);
+window.addEventListener('resize',initSticks);
+document.addEventListener('visibilitychange',()=>{releaseAll();linkDrive();controls();});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')releaseAll();});
+
+let resetInProgress=false, resetAck=0, resetDeadline=0;
+function clearSceneUI(){
+  fault="";
+  releaseAll();
+  drafts.left=drafts.right=editor.value=el('patch').value='';
+  patches.left=patches.right=el('action').value='';
+  planner.dataset.arm='left';
+  picked=null;pickId++;
+  el('surface').textContent='';
+  pending=submitted=null;firstSync=true;
+  commandError='';
+  depthCache.clear();
+  for(const url of previews.values())URL.revokeObjectURL(url);
+  previews.clear();
+  waitingFrameAt=lastFallback=0;
+  revision=previewRevision=-1;
+  video?.close();
+  showFrames([],-1);
+}
+async function resetTask(){
+  if(resetInProgress||!current||!['paused','running'].includes(current.status))return;
+  resetInProgress=true;
+  submitted=null;commandError='';
+  releaseAll();
+  controls();
+  try{
+    // Finish posting any earlier movement before sending the scene reset.
+    // Never wait for a route, a paused arm, or the previous action's ack.
+    while(sending)await new Promise(resolve=>setTimeout(resolve,40));
+    const deadline=performance.now()+5000;
+    while(true){
+      const response=await fetch('/api/control',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({op:'reset'}),signal:AbortSignal.timeout(5000)
+      });
+      const result=await response.json();
+      if(response.ok){
+        pending=null;
+        resetAck=result.id;
+        resetDeadline=performance.now()+30000;
+        break;
+      }
+      if(response.status!==409||result.error!=='已有命令等待执行'||performance.now()>=deadline)
+        throw Error(result.error||'后端未接受重置请求');
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+  }catch(err){
+    resetInProgress=false;
+    commandError='未能确认重置，请检查场景后重试。'+err.message;
+  }
+  controls();
+}
+el('resetTask').onclick=resetTask;
+
+let snapshot=0;
+function applyStatus(s){
+    snapshot++;
+
+    const sceneChanged=current && (current.task!==s.task||s.revision<current.revision||
+      s.tick<current.tick||current.status==='resetting'&&s.status==='paused');
+    if(resetAck && s.ack>=resetAck && s.status!=='resetting'){
+      resetInProgress=false;resetAck=0;
+      if(!s.error)clearSceneUI();
+    }else if(resetAck && performance.now()>resetDeadline && s.status!=='resetting'){
+      resetInProgress=false;resetAck=0;
+      commandError='重置未确认，请重试';
+    }else if(sceneChanged)clearSceneUI();
+    current=s;
+    el('connection').textContent = '● 服务已连接';
+    el('mode').textContent = s.mode === 'demo' ? '本地演示' : 'Isaac Sim';
+    el('task').textContent = s.task;
+    el('status').textContent = states[s.status] || s.status;
+    el('ticks').textContent=s.timer?.commands??s.tick;
+    const timer=s.timer;
+    if(timer){
+      const ms=timer.elapsedMs;
+      const pad=n=>String(n).padStart(2,'0');
+      el('timer').dataset.state=timer.status;
+      el('timerLabel').textContent=timer.status==='completed'?'已完成 · 用时':timer.status==='idle'?'任务用时':'计时中';
+      el('elapsed').textContent=pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms/1000)%60)+'.'+String(ms%1000).padStart(3,'0').slice(0,timer.status==='completed'?3:1);
+    }
+    if(pending && s.ack >= pending) {
+      pending = undefined;
+      confirmStudio(s);if(s.error)releaseAll();
+    }
+    if(!available(hand)||s.error && s.error!==sourceError)releaseAll();
+    sourceError = s.error;
+    showFrames(s.cameras,s.revision);
+    updateTelemetry(s.arms);
+}
+let failedPolls=0,lastOK=performance.now(),lastFailure='';
+function unavailable(reason,ui=false){
+  releaseAll();
+  // Retain pending acknowledgements and the last scene. Never replay an action.
+  if(current)current={...current,status:'offline'};
+  document.body.dataset.stale='true';
+  const offline=!ui && ++failedPolls>=2 && performance.now()-lastOK>=3500;
+  lastFailure=reason.name+': '+reason.message;
+  const badge=el('connection');
+  badge.dataset.health=offline?'offline':'retry';
+  badge.textContent=ui?'界面刷新异常':offline?'连接中断 · 重连中':'连接波动 · 重试中';
+  badge.title=lastFailure;
+  el('status').textContent=offline?'离线':'待确认';
+  sourceError=ui?'界面刷新异常，正在重试':'状态未确认，已停止遥控。画面可能过期，正在自动重连。';
+  el('notice').textContent=sourceError;
+}
+async function refresh(){
+  const before=snapshot,start=performance.now();
+  try{
+    let state;
+    try{
+      const response=await fetch('/api/status',{cache:'no-store',
+        headers:layout==='point'&&!document.hidden?{'X-Studio':'active'}:{},
+        signal:AbortSignal.timeout(1800)});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      state=await response.json();
+    }catch(error){
+      if(before===snapshot)unavailable(error);
+      controls();
+      return;
+    }
+    if(before===snapshot){
+      failedPolls=0;lastOK=performance.now();
+      applyStatus(state);
+      delete document.body.dataset.stale;
+      el('connection').dataset.health='ok';
+      el('connection').title='状态延迟 '+Math.round(lastOK-start)+' ms'+(lastFailure?' · 上次异常 '+lastFailure:'');
+    }
+    controls();
+    
+  }catch(error){
+    console.error('UI refresh failed',error);
+    unavailable(error,true);
+  }finally{
+    const delay=failedPolls?Math.min(1500,150*2**Math.min(4,failedPolls-1)):
+      document.hidden?1000:(driving || active()?60:125);
+    setTimeout(refresh,delay);
+  }
+}
+document.addEventListener('click', async event => {
+  const button=event.target.closest('button[data-op]');
+  if(!button || button.disabled) return;
+  try {
+    const data = {op:button.dataset.op};
+
+    if(data.op === 'action') data.action = JSON.parse(el('action').value);
+    if(data.op === 'jog') {
+      const card=button.closest('.arm');
+      Object.assign(data,{arm:card.dataset.arm,preset:card.querySelector('select').value,
+        kind:button.dataset.kind,axis:Number(button.dataset.axis),direction:Number(button.dataset.direction)});
+    }
+    send(data);
+  } catch(err){commandError=err.message;controls();}
+});
+async function send(data){
+  if(resetInProgress)return;
+  sending=true;
+  commandError='';
+  controls();
+  try {
+    const response = await fetch('/api/control',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),
+      signal:AbortSignal.timeout(3000)
+    });
+    const ack = await response.json();
+    if(!response.ok) throw Error(ack.error);
+    pending = ack.id;
+    if(ack.state) applyStatus(ack.state);
+  } catch(err) {releaseAll();submitted=null;commandError = err.message;}
+  finally {sending = false;controls();}
+}
+if(location.port==='8791')layout='stick';
+try{const saved=localStorage.getItem('robodojo.layout');if(['stick','jog','point'].includes(saved))layout=saved;}catch{}
+if(location.port==='8765')layout='stick';
+chooseLayout(layout);
+connectVideo();
+refresh();
+</script>
+</html>

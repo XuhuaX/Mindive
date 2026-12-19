@@ -1,0 +1,5 @@
+numpy
+Pillow
+PyYAML
+transforms3d
+websockets>=11,<16

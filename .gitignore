@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+*.pem
+*.key
+*.pub
+*ed25519*
+id_rsa*
+*known_hosts*
+*.log
+*.pid
+.DS_Store
+work/

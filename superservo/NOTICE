@@ -1,0 +1,14 @@
+SuperServo
+Copyright 2026 SuperServo contributors
+
+The Panda model in panda/models/franka_emika_panda comes from Google DeepMind
+MuJoCo Menagerie, revision c78175e250ba36b0c131b8886bdce64eb77bb22a.
+The original model license is retained in that directory.
+
+The precision replay preparation scripts have been adapted to use this local
+snapshot. The included X5 traces are numerical derivatives of the recorded
+dual-arm runs. The X5 Studio runtime is included
+under x5/runtime. The X5A robot model and configuration come from
+RoboDojo-Benchmark/RoboDojo, revision 7289160159f99f9a65d3dc56921b053e14676326
+(Apache-2.0). See x5/runtime/README.md for the asset source and adaptations.
+Skydive and third-party Python packages are not distributed here.

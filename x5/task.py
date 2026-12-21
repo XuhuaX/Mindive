@@ -2,7 +2,11 @@ from pathlib import Path
 from math import pi,atan2,acos,hypot,sin,cos
 import numpy as np
 import mujoco as mj
-from build import slots
+# Mindive: also support package imports.
+if __package__:
+    from .build import slots
+else:
+    from build import slots
 slots=np.array(slots)-[.155,.285]
 SEAT_XY_TOL = 0.0005  # Allow sub-mm MuJoCo soft contact against tray walls.
 SLOT_LIMIT = np.array([.036, .045]) + SEAT_XY_TOL

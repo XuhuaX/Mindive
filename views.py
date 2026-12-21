@@ -24,12 +24,17 @@ def install():
             clipping_range=(.005,10.))
 
 
+def calibration(frame):
+    # Legacy Isaac frames use the RoboDojo tabletop. Other backends supply Z.
+    return (*frame,TABLE) if len(frame)==3 else frame
+
+
 def project_matrix(frame):
-    depth,K,T = frame
+    depth,K,T,z0 = calibration(frame)
     h,w = depth.shape
     R = np.diag([1,-1,-1]) @ T[:3,:3].T
     return (np.diag([1/w,1/h,1]) @ K @ R @
-            np.column_stack((np.eye(3), ([0,0,TABLE]-T[:3,3])*1000))).tolist()
+            np.column_stack((np.eye(3), ([0,0,z0]-T[:3,3])*1000))).tolist()
 
 
 class Contacts:
@@ -63,9 +68,9 @@ def encode_depth(frame):
     """Camera-space depth in tenths of a millimetre, zero marks missing data."""
     import json
     import zlib
-    depth,K,T=frame
+    depth,K,T,z0=calibration(frame)
     h,w=depth.shape
-    header=json.dumps([w,h,K.tolist(),T.tolist(),TABLE]).encode()
+    header=json.dumps([w,h,K.tolist(),T.tolist(),z0]).encode()
     values=np.where((depth>0)&(depth<5),depth,0)
     raw=np.rint(values*10000).astype('<u2')
     return header+b'\n'+zlib.compress(raw.tobytes(),1)

@@ -1,5 +1,10 @@
 """Dual X5 adaptation of JIAjindou/panda-control-analysis f7f64ab live.py and spatial.py."""
-from task import Task,ik,mj,np,Path,home
+# Mindive: support packaged imports and both MuJoCo mass matrix APIs.
+if __package__:
+    from .task import Task,ik,mj,np,Path,home
+else:
+    from task import Task,ik,mj,np,Path,home
+_NEW_MASS = 'd: mujoco.' in (mj.mj_fullM.__doc__ or '')
 import os
 ROOT=Path(__file__).resolve().parent
 MOTION_SPEED=3
@@ -11,7 +16,7 @@ CAMS="""
 <light pos="-.3 .45 .48" dir=".1 -1 -.42" directional="true" castshadow="false" diffuse=".21 .21 .20" specular=".15 .15 .15"/>
 <geom type="plane" pos="0 0 -.74" size="0 0 .1" material="slate" contype="0" conaffinity="0"/>
 """
-def scene(task='fill_egg_holder'):
+def scene(task='fill_egg_holder', configure=None):
     xml=(ROOT/'scene.xml').read_text().replace('<worldbody>','<worldbody>'+CAMS)
     xml=xml.replace('<asset>', '''<asset>
     <texture name="ash" type="2d" builtin="flat" rgb1="1 1 1" width="1536" height="1536"/>
@@ -26,8 +31,12 @@ def scene(task='fill_egg_holder'):
     xml=xml.replace('rgba=".28 .35 .41 1"', 'material="desk"').replace('dir=".3 .4 -1"', 'dir=".38 .22 -1" diffuse=".46 .43 .40" specular=".26 .25 .24"')
     xml=xml.replace('file="x5/',f'file="{ROOT}/x5/')
     if task!='fill_egg_holder':
-        from challenges import build_scene
+        if __package__:
+            from .challenges import build_scene
+        else:
+            from challenges import build_scene
         xml=build_scene(task,xml)
+    if configure: xml=configure(xml)
     m=mj.MjModel.from_xml_string(xml)
     # Seeded ash grain in MuJoCo's table material. All cameras share one world texture.
     tex=m.texture("ash")
@@ -78,15 +87,18 @@ class DisturbanceObserver:
         self.z=self.estimate-p
 
 class Bench:
-    def __init__(self,mode,task="fill_egg_holder"):
+    def __init__(self,mode,task="fill_egg_holder",configure=None):
         self.motion_speed=1
         self.mode=mode
         self.task=task
         if task=='fill_egg_holder':
-            self.t=Task(scene())
+            self.t=Task(scene(configure=configure))
         else:
-            from challenges import Challenge
-            self.t=Challenge(scene(task),task)
+            if __package__:
+                from .challenges import Challenge
+            else:
+                from challenges import Challenge
+            self.t=Challenge(scene(task,configure),task)
         self.m,self.d=self.t.m,self.t.d
         self.mass=np.empty((self.m.nv,self.m.nv))
         self.ids=np.r_[0:6,8:14]
@@ -120,7 +132,10 @@ class Bench:
         m,d,k,v=self.m,self.d,self.ids,self.v
         d.ctrl[:]=q
         if self.mode in ('CTC','NDO'):
-            mj.mj_fullM(m,self.mass,d.qM)
+            if _NEW_MASS:
+                mj.mj_fullM(m,d,self.mass)
+            else:
+                mj.mj_fullM(m,self.mass,d.qM)
             acc=ddq[k]+1600*(q[k]-d.qpos[-16:][k])+80*(dq[k]-d.qvel[v])
             inertia=self.mass[np.ix_(v,v)]
             d.ctrl[k]=inertia@acc
@@ -133,6 +148,7 @@ class Bench:
         # Gravity already compensated on X5. Add remaining dynamics bias.
         d.qfrc_applied[v]=d.qfrc_bias[v]-d.qfrc_gravcomp[v]
         if self.trace:self.trace.before(q,dq,ddq)
+        if self.task=="insert_tubes": self.t.turn_fixture()
         self.t.run(1)
         if self.observer is not None:
             net=tau_cmd-m.dof_damping[v]*d.qvel[v]

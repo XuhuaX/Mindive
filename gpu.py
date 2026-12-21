@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+from backends.base import ROBODOJO, Simulation
 from server import Console, JOG_STEPS
 
 root = Path.cwd()
@@ -15,7 +16,7 @@ if (root / "utils" / "load_file.py").is_file() and not (root / "utils" / "__init
     upstream_utils.__path__ = [str(root / "utils"), str(root / "XPolicyLab" / "utils")]
     sys.modules["utils"] = upstream_utils
 task_index = sys.argv.index("--task_name")
-console = Console("isaac", sys.argv[task_index + 1])
+console = Console(ROBODOJO, sys.argv[task_index + 1])
 
 
 class LocalController:
@@ -294,7 +295,7 @@ def launch():
 
             try:
                 dt=max(1,int(env.obs_manager.collect_interval))*env.sim.step_dt
-                console.run(advance,reset,capture,jog,completed,lambda:feedback(False),dt,lambda:route_io(env))
+                console.attach(Simulation(advance,reset,capture,jog,completed,lambda:feedback(False),dt,lambda:route_io(env)))
             except KeyboardInterrupt:
                 raise StopConsole from None
             finally:

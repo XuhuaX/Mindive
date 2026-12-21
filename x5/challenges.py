@@ -1,7 +1,11 @@
 """Local MuJoCo variants of RoboDojo tasks. Dimensions below in mm."""
 import numpy as np
 import mujoco as mj
-from task import Task, home
+# Mindive: support packaged and standalone imports.
+if __package__:
+    from .task import Task, home
+else:
+    from task import Task, home
 
 TITLES=dict(build_bridge='Build Bridge',fill_pen_holder='Fill Pen Holder',fill_egg_holder='Fill Egg Holder',insert_tubes='Insert Tubes',swap_blocks='Swap Blocks',build_tower='Build Tower')
 TITLES.update(stacked_bridge='Stacked Bridge',narrow_pen_holder='Narrow Pen Holder')
@@ -10,8 +14,11 @@ NARROW_INNER=(72,22)
 BRIDGE=[(-305,-210),(-45,-210),(-280,-365)]
 PENS=[(-306,-198),(-220,-198),(-306,-345),(-220,-345)]
 CUP=(-68,-270)
-TUBES=[(-300,-190),(-300,-280),(-300,-370)]
-HOLES=[(-185,-275),(-110,-275),(-35,-275)]
+TUBES=[(-155,y) for y in (-155,-260,-365)]
+HOLES=[(155,y) for _,y in TUBES]
+FIXTURE_MM=(0,-260,66)
+TURN_SECONDS=1.2
+CLEAR_SECONDS=.08
 MATS=[(-285,-220),(-85,-220),(-185,-355)]
 BUTTON=(-45,-355)
 PIECES=[(-310,-190),(-75,-190),(-225,-190),(5,-190),(-295,-290),(-35,-290),(-285,-380),(-50,-380)]
@@ -65,13 +72,28 @@ def build_scene(task,xml):
         geom((166,0,35),(10,14,19),RED,'cup',extra='mass=".012"')
         parts.append('</body>')
     elif task=='insert_tubes':
-        geom((-110,-275,3),(115,38,3),'.11 .24 .31','tray')
+        # Mindive: horizontal loading rack, middle turnover fixture and sockets.
+        geom((155,-260,3),(42,143,3),'.11 .24 .31','tray')
+        geom((-155,-260,3),(65,143,3),'.15 .20 .24','rack')
+        for x,y in TUBES:
+            for dx in (-38,38):
+                geom((x+dx,y,13),(7,23,7),'.53 .61 .67')
+                for dy in (-19,19):
+                    geom((x+dx,y+dy,26),(7,4,6),'.92 .56 .09')
+        # The jig is driven by a hinge. Workpieces have free joints at all times.
+        geom((0,-260,1),(62,42,1),'.15 .20 .24','fixture_base')
+        parts.append(f'<body name="turnover" pos="{mm(FIXTURE_MM)}"><joint name="turn_axis" type="hinge" axis="0 1 0" damping=".24" armature=".002"/>')
+        geom((-14,0,-18),(38,22,4),'.32 .43 .55','cradle')
+        geom((-54,0,0),(3,22,18),'.87 .47 .06','heel')
+        for dy in (-19,19):
+            geom((-38,dy,-7),(7,4,7),'.88 .57 .16')
+        parts.append('</body>')
         for x,y in HOLES:
             for j in range(16):
                 a=j*np.pi/8
                 geom((x+23*np.cos(a),y+23*np.sin(a),32),(4,5.4,26),'.15 .51 .58',extra=f'euler="0 0 {a}"')
         for i,(x,y) in enumerate(TUBES):
-            body(f'tube{i}',(x,y,50))
+            parts.append(f'<body name="tube{i}" pos="{mm((x,y,34))}" euler="0 {np.pi/2} 0"><freejoint/>')
             geom((0,0,0),(14,50),[BLUE,GOLD,RED][i],f'tube{i}','cylinder','mass=".055" condim="6"')
             geom((0,0,49),(15,2),IVORY,kind='cylinder',extra='contype="0" conaffinity="0" mass="0"')
             parts.append('</body>')
@@ -119,6 +141,13 @@ class Challenge(Task):
         self.qualified_pair=None
         self.lifted=set()
         if self.task=='insert_tubes':
+            self.turn_steps=round(TURN_SECONDS/self.m.opt.timestep)
+            self.clear_steps=round(CLEAR_SECONDS/self.m.opt.timestep)
+            self.fixture_center=np.array(FIXTURE_MM)/1000
+            self.aim=0.
+            self.tilt=0
+            self.turning=0
+            self.wait=0
             self.lift_ticks=np.zeros((3,2),int)
             self.fingers=[[self.m.geom(a+'pad'+n).id for n in '78'] for a in 'LR']
         self.layout=[0,1]
@@ -246,13 +275,36 @@ class Challenge(Task):
             if np.linalg.norm(v[:3])<.008 and np.linalg.norm(v[3:])<.2:count+=1
         return [0,10,25,40,90][count],count==4 and self.stable[4]
 
+    def turn_fixture(self):
+        # Raise once the part is seated and the hand is clear. Return empty.
+        d=self.d
+        if not self.turning:
+            center=self.fixture_center
+            clear=all(np.linalg.norm((d.body(k+'6').xpos+.144*d.body(k+'6').xmat[::3])-center)>.098 for k in 'LR')
+            occupied=any(np.linalg.norm(d.body(n).xpos-center)<.006 for n in self.objects)
+            empty=all(np.linalg.norm(d.body(n).xpos-center)>.095 for n in self.objects)
+            trigger=clear and (empty if self.tilt else occupied)
+            self.wait=self.wait+1 if trigger else 0
+            if self.wait>=self.clear_steps:
+                self.turning=-1 if self.tilt else 1
+                self.wait=0
+        if self.turning:
+            self.tilt+=self.turning
+            t=self.tilt/self.turn_steps
+            self.aim=-np.pi/2*t*t*(3-2*t)
+            if self.tilt in (0,self.turn_steps):
+                self.turning=0
+
+        hinge=d.joint('turn_axis')
+        hinge.qfrc_applied[0]=16*(self.aim-hinge.qpos[0])-.18*hinge.qvel[0]
+
     def check_lift(self,i):
         # Cylinder's lowest point, including tilt. Five 100 Hz checks reject bumps.
         if i in self.lifted:return
         axis=self.rot[i,6:9]
         bottom=self.p[i,2]-50*abs(axis[2])-14*np.hypot(*axis[:2])
         for arm,pair in enumerate(self.fingers):
-            held=bottom>=5 and all(self.touch(i,g) for g in pair)
+            held=bottom>=25 and all(self.touch(i,g) for g in pair)
             self.lift_ticks[i,arm]=self.lift_ticks[i,arm]+1 if held else 0
             if self.lift_ticks[i,arm]>=5:self.lifted.add(i)
 

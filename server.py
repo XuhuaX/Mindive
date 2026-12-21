@@ -1,4 +1,6 @@
 import json
+from dataclasses import asdict
+from backends.base import Profile, NoRoute, Simulation
 import teleop
 from contextlib import nullcontext
 import math
@@ -85,8 +87,12 @@ def route_frame_due(now, last_frame, steps):
 class Console:
     def __init__(self, mode, task):
         self.velocity=teleop.Velocity()
-        self.mode, self.task = mode, task
+        if not isinstance(mode,Profile):
+            raise TypeError("A backend profile is required")
+        self.profile=mode
+        self.mode, self.task = self.profile.key, task
         self.timer=TaskTimer()
+        self.frame_epoch=0
         self.frames = {}
         self.depth = {}
         self.history = {}
@@ -100,21 +106,42 @@ class Console:
         with self.lock:
             self.state.update(fields)
 
-    def publish(self, frames):
+    def publish(self, frames, *, epoch=None, depth=None, **fields):
         with self.lock:
+            if epoch is not None and epoch!=self.frame_epoch:
+                return
+            if depth is not None:
+                self.depth=depth
+            self.state.update(fields)
             self.frames = frames
             self.state["revision"] += 1
             self.history[self.state["revision"]] = self.depth if frames else {}
             self.rgb_history[self.state["revision"]] = frames
             if not frames:
+                self.frame_epoch+=1
                 self.history.clear()
                 self.rgb_history.clear()
             if len(self.history)>12:
                 del self.rgb_history[min(self.history)]
                 del self.history[min(self.history)]
 
-    def run(self, advance, reset, capture, jog=None, completed=None, feedback=None, dt=.04, route_context=nullcontext):
-        from studio import Studio
+    def attach(self, backend: Simulation):
+        if self.profile.kind != "simulation":
+            raise ValueError("Device adapters cannot run a simulation loop")
+        if self.profile.allows("studio") and backend.feedback is None and backend.route_factory is None:
+            raise ValueError("Route control requires pose feedback")
+        self.run(**vars(backend))
+
+    def run(self, advance, reset, capture, jog=None, completed=None, feedback=None, dt=.04, route_context=nullcontext, route_factory=None):
+        if self.profile.kind!="simulation":
+            raise ValueError("Read-only backend")
+        if self.profile.allows("studio"):
+            if route_factory is None:
+                from studio import Studio
+            else:
+                Studio=route_factory
+        else:
+            Studio=NoRoute
         studio=Studio()
         status="paused"
         tick=0
@@ -183,7 +210,7 @@ class Console:
                     if studio.busy and time.monotonic()-self.heartbeat>5:
                         studio.paused=True
                         studio.arms[studio.arm].message="Paused: viewer disconnected"
-                    sample=self.velocity.read(dt) if status=="paused" and not studio.busy else None
+                    sample=self.velocity.read(dt) if self.profile.allows("velocity") and status=="paused" and not studio.busy else None
                     if sample:
                         if not previous:
                             studio=Studio()
@@ -196,7 +223,7 @@ class Console:
                     elif not studio.paused and studio.busy:
                         routed=True
                         with route_context():
-                            if not studio.step(feedback(),jog,dt):
+                            if not studio.step(feedback() if feedback else None,jog,dt):
                                 advance(None)
                         changed=True
                     elif status=="running" or (continuous and not studio.paused and
@@ -220,7 +247,9 @@ class Console:
                     due=changed and (command or started-last_frame>=(.12 if moving or status=="running" else .4)
                                      or not self.timer.running)
                 if force or due:
-                    self.publish(capture(tick))
+                    frames=capture(tick)
+                    if frames is not None:
+                        self.publish(frames)
                     last_frame=time.monotonic()
                     since_frame=0
                     render=last_frame-work_end
@@ -245,7 +274,7 @@ class Console:
         port = int(os.getenv("WEB_PORT", "8765"))
         browser_port = int(os.getenv("BROWSER_PORT",port))
 
-        if os.getenv("STICK_PORT"):
+        if self.profile.allows("velocity") and os.getenv("STICK_PORT"):
             teleop.start(self,int(os.environ["STICK_PORT"]),browser_port)
 
         class Handler(BaseHTTPRequestHandler):
@@ -296,7 +325,7 @@ class Console:
                     if self.headers.get('X-Studio')=='active':
                         console.heartbeat=time.monotonic()
                     with console.lock:
-                        data = dict(console.state,timer=console.timer.info(time.monotonic()), cameras=list(console.frames), mode=console.mode, task=console.task)
+                        data = dict(console.state,timer=console.timer.info(time.monotonic()), cameras=list(console.frames), mode=console.mode, task=console.task, backend=asdict(console.profile))
                     return self.as_json(200, data)
                 if path.startswith("/frame/"):
                     from urllib.parse import unquote
@@ -323,6 +352,8 @@ class Console:
                     data = json.loads(self.rfile.read(size))
                     if not isinstance(data, dict) or data.get("op") not in ("run", "pause", "step", "reset", "action", "jog", "stick", "studio"):
                         raise ValueError("未知操作")
+                    if not console.profile.allows(data["op"]):
+                        return self.as_json(403,{"error":"当前后端不支持此操作"})
                     if data["op"]=="studio":
                         if data.get("cmd") not in ("run","patch","home","ready","pause","resume","reset") or data.get("arm") not in ("left","right"):
                             raise ValueError("Invalid route command")
@@ -371,97 +402,6 @@ class Console:
         return server
 
 
-def demo_frames(tick, offset, arms):
-    result = {}
-    drawings = {}
-    for side, state in arms.items():
-        x, y, z = state["position"]
-        rx, ry, rz = state["rotation"]
-        left = side == 'left'
-        color = '#8fddf3' if left else '#f5c285'
-        base = 85 if left else 555
-        px = (230 if left else 410) + x + offset + 50 * math.sin(math.radians(state['joints'][0]))
-        py = 174 - .45 * y - (z - 900)
-        elbow = (px + base) * .5
-        gap = 5 + .19 * state['opening']
-        drawings[side] = f'''<g stroke-linecap="round" stroke-linejoin="round">
-          <path d="M{base} 237 L{elbow} 90 L{px} {py}" fill="none" stroke="#243035" stroke-width="42"/>
-          <path d="M{base} 237 L{elbow} 90 L{px} {py}" fill="none" stroke="#dce4e4" stroke-width="28"/>
-          <circle cx="{elbow}" cy="90" r="16" fill="#37434b" stroke="{color}" stroke-width="4"/>
-          <g transform="translate({px} {py}) rotate({rz + ry - rx})">
-          <path d="M{-gap} 51 V26 H{gap} V51" stroke="{color}" stroke-width="9" fill="none"/>
-          <rect x="-17" y="0" width="34" height="30" rx="6" fill="#45545a"/>
-          <circle r="15" fill="{color}" stroke="#20292e" stroke-width="5"/></g></g>'''
-    for name, box in (("左臂近景", "0 54 352 198"), ("双臂全景", "0 0 640 360"), ("右臂近景", "288 54 352 198")):
-        svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}">
-        <defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-        <path d="M32 0H0V32" fill="none" stroke="#41535d"/></pattern></defs>
-        <rect width="640" height="360" fill="#253138"/>
-        <path d="M0 182H640V360H0Z" fill="#43555c"/>
-        <rect width="640" height="360" fill="url(#grid)"/>
-        <path d="M280 217H360L345 249H295Z" fill="#df7b54"/>
-        <ellipse cx="320" cy="217" rx="40" ry="10" fill="#733f33" stroke="#ffae88" stroke-width="4"/>
-        {drawings['left']}{drawings['right']}
-        <text x="22" y="333" fill="#dde6e9" font-family="monospace" font-size="16">DEMO / {tick:05d}</text>
-        </svg>'''
-        result[name] = "image/svg+xml", svg.encode()
-    return result
-
-
 if __name__ == "__main__":
-    console = Console("demo", "工作台演示")
-    offset = 0
-    arms = {}
-
-    def advance(action):
-        global offset
-        if action:
-            offset = 60 * math.sin(next(iter(action.values()))[0])
-
-    def reset():
-        global offset
-        offset = 0
-        for side in ("left", "right"):
-            arms[side] = dict(joints=[0.] * 6, position=[0., 0., 900.],
-                              rotation=[0.] * 3, opening=100)
-
-    def jog(command):
-        if command["op"]=="velocity":
-            arm=arms[command["arm"]]
-            for i,d in enumerate(command["delta"]):
-                arm["position" if i<3 else "rotation"][i%3]+=d*1000 if i<3 else math.degrees(d)
-            return
-        if command["op"] == "stick":
-            for side, stick in command["sticks"].items():
-                distance, degrees = JOG_STEPS[stick["preset"]]
-                scale = distance * 1000 if stick["kind"] == "position" else degrees
-                values = arms[side][stick["kind"]]
-                for axis, delta in enumerate(stick["vector"]):
-                    values[axis] += scale * delta
-            return
-        side, kind = command["arm"], command["kind"]
-        axis, direction = command["axis"], command["direction"]
-        arm = arms[side]
-        distance, degrees = JOG_STEPS[command["preset"]]
-        if kind == "home":
-            arm["joints"] = [0.] * 6
-            arm["position"] = [0., 0., 900.]
-            arm["rotation"] = [0.] * 3
-        elif kind == "gripper":
-            arm["opening"] = 100 if direction > 0 else 0
-        else:
-            field = "joints" if kind == "joint" else kind
-            arm[field][axis] += direction * (distance * 1000 if kind == "position" else degrees)
-
-
-    def capture(tick):
-        from copy import deepcopy
-        console.update(arms=deepcopy(arms))
-        return demo_frames(tick, offset, arms)
-
-    reset()
-    with console.serve():
-        try:
-            console.run(advance, reset, capture, jog)
-        except KeyboardInterrupt:
-            pass
+    from backends.demo import launch
+    launch()

@@ -4,7 +4,7 @@ from dataclasses import replace
 from math import atan2, hypot, pi, acos
 import numpy as np
 from superservo.route import optimize, parse
-from views import TABLE
+from views import calibration
 
 # Upstream task.ik: validate Cartesian plans and compute the Ready joint pose.
 def ik(p,right=False):
@@ -225,7 +225,7 @@ class Studio:
         return bool(commands)
 
 def unproject(frame,x,y):
-    depth,K,T=frame
+    depth,K,T,z0=calibration(frame)
     h,w=depth.shape
     if not (0<=x<1 and 0<=y<1 and K[0,0]>1):
         raise ValueError('Invalid pixel or calibration')
@@ -235,4 +235,4 @@ def unproject(frame,x,y):
         raise ValueError('No surface depth')
     # USD cameras look down local -Z with +Y up.
     local=np.linalg.solve(K,[u+.5,v+.5,1])*z*[1,-1,-1]
-    return ((T[:3,:3]@local+T[:3,3]-[0,0,TABLE])*1000).round(2).tolist()
+    return ((T[:3,:3]@local+T[:3,3]-[0,0,z0])*1000).round(2).tolist()

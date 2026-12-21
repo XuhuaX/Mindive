@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Mindive · 双臂仿真控制台</title>
+<title>Mindive · 机器人控制台</title>
 <style>
 :root{color-scheme:dark;--bg:#101416;--card:#191f22;--line:#303b40;--muted:#a3b0b6;--lime:#d5f886}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef2f1;font:14px system-ui,sans-serif}
@@ -149,15 +149,21 @@ body[data-layout=stick] #remote{display:block}
 #connection[data-health=offline]{color:#ff968c}
 body[data-stale] #feeds{opacity:.6}
 body[data-stale] #feeds img{pointer-events:none}
+[hidden]{display:none!important}
+body[data-device] :is(#arms,#guide,#layouts,#resetTask,#timer,.toolbar .buttons,details,#remote,#planner,#studioHead){display:none!important}
+#jointState{white-space:pre-wrap;line-height:1.7}
+#feeds[data-single=true]{grid-template-columns:1fr;max-width:720px;margin:auto}
+#feeds[data-single=true] img{aspect-ratio:auto}
 </style>
-<header><span class="brand"><b>◈</b>Mindive<small>仿真控制台</small></span><nav class="switch" id="layouts" aria-label="控制台布局"><button data-layout="jog">点动</button><button data-layout="stick">摇杆</button><button data-layout="point">SuperServo</button></nav><div id="timer" title="首条有效操作开始，含暂停和思考时间。三块积木叠好即停止，无需回位。"><span id="timerLabel">任务用时</span> <time id="elapsed">00:00.0</time></div><button id="resetTask" title="停止双臂并恢复积木、夹爪、路线和计时器到本局初始状态" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg><span id="resetText" aria-live="polite">重置任务</span></button><span id="connection" class="pill">正在连接</span></header>
+<header><span class="brand"><b>◈</b>Mindive<small>机器人控制台</small></span><nav class="switch" id="layouts" aria-label="控制台布局"><button data-layout="jog">点动</button><button data-layout="stick">摇杆</button><button data-layout="point" title="3D Waypoints · 三维航点">SuperServo</button></nav><div id="timer" title="首条有效操作开始，含暂停和思考时间。三块积木叠好即停止，无需回位。"><span id="timerLabel">任务用时</span> <time id="elapsed">00:00.0</time></div><button id="resetTask" title="停止双臂并恢复积木、夹爪、路线和计时器到本局初始状态" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg><span id="resetText" aria-live="polite">重置任务</span></button><span id="connection" class="pill">正在连接</span></header>
 <main>
 <div class="toolbar">
 <dl><dt>环境</dt><dd id="mode">—</dd><dt>任务</dt><dd id="task">—</dd><dt>状态</dt><dd id="status">—</dd><dt>指令</dt><dd id="ticks">0</dd></dl>
 <div class="buttons"><button class="primary" data-op="run" disabled>运行</button><button data-op="pause" disabled>暂停</button><button data-op="step" disabled>单步</button></div>
 </div>
+<pre id="jointState" hidden></pre>
 <p id="notice" role="status"></p>
-<div id="studioHead"><strong>X5　/　ROUTE</strong><button id="routeTitle" title="Switch arm · Ctrl+1 / Ctrl+2">Stack Blocks / Left</button>
+<div id="studioHead"><strong id="routeBackend">X5　/　ROUTE</strong><button id="routeTitle" title="Switch arm · Ctrl+1 / Ctrl+2">Stack Blocks / Left</button>
 <div class="switch" id="viewMode"><button data-view="focus">突出操作臂</button><button data-view="grid">四格等大</button></div>
 <label><input type="checkbox" id="depthMode" checked> Depth</label>
 <label title="网络稳定时可选原分辨率 RGB，深度始终按原始帧查询"><input type="checkbox" id="fullRGB"> 高清</label>
@@ -194,13 +200,14 @@ body[data-stale] #feeds img{pointer-events:none}
 <div><textarea id="route" rows="9" wrap="off" spellcheck="false" aria-label="Full route"></textarea></div>
 <div><div class="strip"><strong id="progress">READY</strong><span id="locks"></span></div>
 <div class="strip"><button class="primary" data-cmd="run">Run / Update</button><button data-cmd="pause">Pause</button><button data-cmd="resume">Resume</button><button data-cmd="reset" title="仅清空所选臂的路线草稿，不重置任务">Clear draft</button></div>
+<div id="tubeTools" hidden><select id="stock" aria-label="管件"><option>蓝管</option><option>黄管</option><option>红管</option></select> <button id="example">载入示例</button> <span id="fixture"></span></div>
 <div class="strip"><label>Speed × <input id="speed" type="number" min=".25" max="5" step="any" value="3"></label>
 <label for="patch">Patch:　#　X　Y　Z　seconds　action</label></div>
 <div class="strip"><input id="patch" placeholder="Row number + replacement waypoint"><button data-cmd="patch">Update row</button></div></div>
 </div>
 <div id="surface" role="status"></div><div id="feedback" role="status"></div>
 </aside></div>
-<details><summary>高级 · RoboDojo 动作字典</summary><label for="action">输入当前任务的动作字典</label><textarea id="action" rows="4" spellcheck="false" placeholder='{"动作键名":[0.0]}'></textarea><button data-op="action" disabled>应用动作</button></details>
+<details><summary>高级 · 后端动作字典</summary><label for="action">输入当前任务的动作字典</label><textarea id="action" rows="4" spellcheck="false" placeholder='{"动作键名":[0.0]}'></textarea><button data-op="action" disabled>应用动作</button></details>
 </main>
 <dialog id="zoom"><button id="close">关闭</button><img id="large" alt=""></dialog>
 <script src="/vendor/nipplejs.js"></script>
@@ -264,11 +271,11 @@ const planner=el('planner'),editor=el('route'), drafts={left:'',right:''};
 function chooseView(mode){
   el('feeds').dataset.view=mode;
   for(const b of el('viewMode').children)b.setAttribute('aria-pressed',b.dataset.view===mode);
-  try{localStorage.setItem('robodojo.view',mode)}catch{}
+  try{localStorage.setItem('mindive.view',mode)}catch{}
 }
 for(const b of el('viewMode').children)b.onclick=()=>chooseView(b.dataset.view);
 let initialView='focus';
-try{if(localStorage.getItem('robodojo.view')==='grid')initialView='grid'}catch{}
+try{if(localStorage.getItem('mindive.view')==='grid')initialView='grid'}catch{}
 chooseView(initialView);
 let layout='point', picked, submitted, firstSync=true;
 const active=()=>['moving','paused'].includes(current?.studio?.status);
@@ -344,10 +351,25 @@ function routeState(){
   el('routeTitle').textContent=(current?.task||'X5')+'   /   '+(side()==='left'?'Left':'Right')+'   |   1/1';
   el('clock').textContent='Commands '+(current?.timer?.commands||0)+'    |    Sim '+(current?.simTime||0).toFixed(2)+' s'+(current?.perf?'   |   RTF '+current.perf.rtf.toFixed(2)+'×':'');
   el('clock').title=current?.perf?'本次动作平均仿真倍率 · 不含暂停 · 每步计算 '+current.perf.stepMs+' ms · 每次四路取帧 '+current.perf.captureMs+' ms':'RTF 为仿真时间与实际执行时间的比值';
+  if(current?.controller){
+    const ctrl=current.controller;
+    const x=side()==='left'?-190:140;
+    editor.placeholder='先点击 TCP mm，等待 READY 后输入航点。\n'+armLabels[side()]+'空载示例（毫米）\n'+x+' -270 155 1 stop\n'+x+' -270 125 1 stop';
+    el('routeBackend').textContent='MuJoCo · '+ctrl.mode+' '+ctrl.hz+' Hz';
+    el('routeBackend').title='3D Waypoints · 仿真时间每 2 ms 更新双臂力矩与扰动估计 · 已执行 '+ctrl.steps+' 步';
+    el('clock').textContent='Score '+ctrl.score+'/100   |   '+el('clock').textContent;
+    el('clock').title='RTF 为控制循环估算倍率，500 Hz 按仿真时间计算。'+el('timer').title;
+  }
   el('modeState').textContent=state+'   '+(p?.done||0)+' / '+(p?.rows.length||0);
   el('progress').textContent=p?p.done+'/'+p.rows.length+' reached   |   '+p.edits+' edits':'';
   el('locks').textContent=busy&&!p.pose?(p.hold?'Grip hold':'Row '+(p.done+1))+'   |   '+p.remaining.toFixed(2)+' s   |   '+(p.locked<p.rows.length?'Patch '+(p.locked+1)+'+':'Locked'):'';
   el('feedback').textContent=!ready?'Wait for paused simulation':p.message||'Plan the full sequence per arm. Run / Update once. Patch future rows while moving if needed.';
+  el('tubeTools').hidden=!current?.tubeRoutes;
+  el('example').disabled=busy||sending||!!pending;
+  el('example').textContent=side()==='left'?'载入取料示例':'载入插装示例';
+  el('fixture').textContent=current?.fixture||'';
+  if(current?.taskId==='insert_tubes'&&!p?.message&&!busy)
+    el('feedback').textContent='左臂夹住横管中段，放到中央工装后撤离。待管件转直，切右臂插孔。三件完成后双臂回 Home。';
   for(const b of el('layouts').children)b.disabled=active()&&b.dataset.layout!=='point';
   el('feeds').dataset.arm=side();
   drawPlans(p);highlight();
@@ -388,8 +410,15 @@ function confirmStudio(s){
 }
 for(const b of document.querySelectorAll('[data-cmd]'))b.onclick=()=>submit(b.dataset.cmd);
 
+el('example').onclick=()=>{
+  const rows=current.tubeRoutes[el('stock').selectedIndex][side()];
+  if(editor.value.trim()&&editor.value!==rows&&!confirm('用示例覆盖当前臂的航点草稿？'))return;
+  editor.value=drafts[side()]=rows;
+  el('speed').value=1;
+  highlight();
+};
 el('routeTitle').onclick=()=>chooseArm(side()==='left'?'right':'left');
-el('tcp').onclick=()=>submit(current?.studio.ready[side()]?'home':'ready');
+el('tcp').onclick=()=>submit(current?.studio?.ready[side()]?'home':'ready');
 document.addEventListener('keydown',e=>{
   if(layout!=='point'||e.repeat)return;
   const key=e.key.toLowerCase();
@@ -483,7 +512,7 @@ function chooseLayout(next){
   if(next==='stick')linkDrive();
   else if(channel){channel.close();channel=null;stamp=0;}
   initSticks();controls();
-  try{localStorage.setItem('robodojo.layout',next);}catch{}
+  try{localStorage.setItem('mindive.layout',next);}catch{}
 }
 for(const b of el('layouts').children) b.onclick=()=>chooseLayout(b.dataset.layout);
 function updateTelemetry(arms) {
@@ -501,7 +530,7 @@ function updateTelemetry(arms) {
 }
 
 const cameras = new Map();
-const states = {booting:'启动中', resetting:'重置中', paused:'已暂停', running:'运行中'};
+const states = {observing:'只读监控',offline:'设备离线',booting:'启动中', resetting:'重置中', paused:'已暂停', running:'运行中'};
 let revision = -1, focused, pending, sending = false, commandError = '', sourceError = '', current;
 const frameURL = name => '/frame/' + encodeURIComponent(name) + '?v=' + revision;
 function available(side) {
@@ -536,7 +565,7 @@ function drawPreviews(){
   el('count').textContent=cameras.size+' 路 · '+(layout==='point'&&el('fullRGB').checked?'高清':'流畅');
 }
 function connectVideo(){
-  if(!['127.0.0.1:8771','127.0.0.1:8791'].includes(location.host) || document.hidden || video) return;
+  if(!current?.backend?.stream || location.hostname!=='127.0.0.1' || document.hidden || video) return;
   const socket=video=new WebSocket('ws://127.0.0.1:'+(+location.port+1)+'/'+(layout==='point'&&el('fullRGB').checked?'route':''));
   socket.binaryType='arraybuffer';
   socket.onmessage=event=>{
@@ -624,6 +653,15 @@ function showFrames(names, nextRevision) {
   // Only fall back if the video channel stops making progress. Being one
   // frame behind is normal and shouldn't flood the control tunnel with JPEGs.
   const now=performance.now();
+  el('feeds').dataset.single=String(names.length===1);
+  if(!current?.backend?.stream){
+    if(!document.hidden)for(const [name,camera] of cameras){
+      const url=frameURL(name);
+      if(camera.image.getAttribute('src')!==url)camera.image.src=url;
+    }
+    el('count').textContent=names.length+' 路';
+    return;
+  }
   if(!names.length||previewRevision>=revision||document.hidden){
     waitingFrameAt=0;
   }else{
@@ -679,7 +717,7 @@ function releaseAll(){
   drive();
 }
 function linkDrive(){
-  if(layout!=='stick'||document.hidden||channel)return;
+  if(!current?.backend?.operations.includes('velocity')||layout!=='stick'||document.hidden||channel)return;
   const bridge=location.host==='127.0.0.1:8791' && performance.now()>=directUntil;
   const socket=channel=new WebSocket('ws://'+location.hostname+':'+(+location.port+(bridge?3:2))+'/stick');
   let received=false;
@@ -854,7 +892,39 @@ async function resetTask(){
 }
 el('resetTask').onclick=resetTask;
 
-let snapshot=0;
+let snapshot=0,profileKey;
+function applyProfile(s){
+  const profile=s.backend;
+  if(!profile)return;
+  const device=profile.kind==='device';
+  if(profileKey!==profile.key){
+    profileKey=profile.key;
+    const has=op=>profile.operations.includes(op);
+    document.body.toggleAttribute('data-device',device);
+    el('jointState').hidden=!device;
+    document.querySelector('details').hidden=!has('action');
+    for(const b of el('layouts').children)
+      b.hidden=!has(({point:'studio',stick:'velocity',jog:'jog'})[b.dataset.layout]);
+    if(device||el('layouts').querySelector('[data-layout="'+layout+'"]').hidden)
+      chooseLayout('jog');
+    if(!has('studio'))el('timer').title='本次会话用时';
+    if(profile.key==='mujoco'){
+      const tubes=s.taskId==='insert_tubes';
+      el('timer').title=tubes?'三根管件分别插到底，松爪并稳定后双臂回 Home 得满分':'四枚蛋归位、合盖、双臂回 Home 并稳定后完成计时';
+      el('resetTask').title='恢复双臂、工位、物体和计时器';
+      el('fullRGB').closest('label').hidden=true;
+      document.querySelector('#studioHead a').hidden=true;
+      el('routeTitle').title='点击切臂 · '+el('timer').title;
+      el('routeBackend').textContent='MuJoCo · 3D Waypoints';
+    }
+    if(profile.stream)connectVideo();
+    if(has('velocity'))linkDrive();
+  }
+  if(device){
+    const rows=Object.entries(s.jointState||{}).map(([k,v])=>k+'    '+v.toFixed(5));
+    el('jointState').textContent=rows.length?'ROS 2 · JointState.position\n'+rows.join('\n'):'等待关节数据';
+  }
+}
 function applyStatus(s){
     snapshot++;
 
@@ -868,8 +938,9 @@ function applyStatus(s){
       commandError='重置未确认，请重试';
     }else if(sceneChanged)clearSceneUI();
     current=s;
+    applyProfile(s);
     el('connection').textContent = '● 服务已连接';
-    el('mode').textContent = s.mode === 'demo' ? '本地演示' : 'Isaac Sim';
+    el('mode').textContent = s.backend?.label||s.mode;
     el('task').textContent = s.task;
     el('status').textContent = states[s.status] || s.status;
     el('ticks').textContent=s.timer?.commands??s.tick;
@@ -972,8 +1043,9 @@ async function send(data){
   finally {sending = false;controls();}
 }
 if(location.port==='8791')layout='stick';
-try{const saved=localStorage.getItem('robodojo.layout');if(['stick','jog','point'].includes(saved))layout=saved;}catch{}
+try{const saved=localStorage.getItem('mindive.layout');if(['stick','jog','point'].includes(saved))layout=saved;}catch{}
 if(location.port==='8765')layout='stick';
+if(new URLSearchParams(location.search).get('panel')==='superservo')layout='point';
 chooseLayout(layout);
 connectVideo();
 refresh();

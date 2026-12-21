@@ -1,8 +1,13 @@
 """X5 port of JIAjindou/panda-control-analysis @ 4fc0dbd live.py.
 Upstream reference, target, submit and next_piece with X5 validation hooks."""
 import numpy as np
-from route import optimize
-from control import ik,home,MOTION_SPEED
+# Mindive: also support package imports.
+if __package__:
+    from .route import optimize
+    from .control import ik,home,MOTION_SPEED
+else:
+    from route import optimize
+    from control import ik,home,MOTION_SPEED
 class Curve:
     def __init__(self,state,goal,T):
         p,v,a=state
@@ -55,6 +60,8 @@ class Live:
         if ready and self.ready:raise ValueError('Already at work pose')
         q=self.owner.b.q[8*self.i:8*self.i+8].copy()
         self.hold=np.array([.14 if self.i else -.19,-.27,.125])
+        if self.owner.b.task=='insert_tubes':
+            self.hold=np.array([.30 if self.i else -.30,-.26,.19])
         dest=np.r_[ik(self.hold,self.i),.029,.029] if ready else home[:8]
         self.closed=False
         self.ready=ready

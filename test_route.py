@@ -72,7 +72,8 @@ class Timing(unittest.TestCase):
     def test_completion_and_reset(self):
         from server import Console
         from unittest.mock import patch
-        c=Console('test','stack_blocks')
+        from backends.base import DEMO
+        c=Console(DEMO,'stack_blocks')
         class End(BaseException):pass
         history=[]
         ops=iter(['step','step','step','reset',None])

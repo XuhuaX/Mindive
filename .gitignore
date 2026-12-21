@@ -12,3 +12,4 @@ id_rsa*
 *.pid
 .DS_Store
 work/
+MUJOCO_LOG.TXT

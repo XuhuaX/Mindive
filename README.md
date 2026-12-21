@@ -1,20 +1,68 @@
 # Mindive
 
-Mindive 是基于 RoboDojo 和 NVIDIA Isaac Sim 的双臂仿真 Web 控制台。通过四路相机观察 ARX X5 双臂，使用点动、双摇杆或 SuperServo 三维航点完成 Stack Blocks 任务。
+Mindive 是机器人仿真与设备监控 Web 控制台。它可以独立运行 MuJoCo，接入 RoboDojo / Isaac Sim，或订阅 ROS 2 设备的关节状态和相机画面。
+
+| 后端 | 启动命令 | 已提供的能力 |
+|---|---|---|
+| Demo | `python mindive.py demo` | 无物理引擎的交互预览 |
+| MuJoCo | `python mindive.py mujoco` | X5 蛋托与管件插装、四路 RGB + 深度、点动、摇杆、SuperServo 航点和 NDO |
+| RoboDojo | `python mindive.py robodojo` | Isaac Sim、Stack Blocks、四路相机、深度取点、SuperServo |
+| ROS 2 | `python mindive.py ros2` | 只读关节与 JPEG 相机监控，无真机运动控制 |
+
+默认端口 8791。已有控制台运行时用 `--port 8981` 在其他端口独立运行。摇杆使用网页端口加 2。更多示例见 [后端接入指南](BACKENDS.md)。
 
 [控制台](http://127.0.0.1:8791/) · [Skydive 操作提示](SKYDIVE.md) · [第三方组件](THIRD_PARTY.md)
 
 ## 本地预览
 
-使用 Python 3.11 在项目根目录执行。演示模式提供模拟画面，完整物理交互需要 GPU 环境。
+使用 Python 3.11 在项目根目录执行。演示模式提供模拟画面，MuJoCo 可以使用本机物理引擎和 OpenGL 渲染。
 
 ```bash
 python -m pip install -r requirements.txt
 python -m unittest discover
-WEB_PORT=8791 STICK_PORT=8793 python server.py
+python mindive.py demo
 ```
 
-## GPU 部署
+## 独立 MuJoCo
+
+安装基础依赖后执行以下命令，打开 [SuperServo 三维航点控制台](http://127.0.0.1:8981/?panel=superservo) 。需要可用的 OpenGL 渲染环境。
+
+```bash
+python -m pip install "mujoco>=3.2,<4"
+python mindive.py mujoco --port 8981
+```
+
+### 工业装配 · 管件插装
+
+```bash
+python mindive.py mujoco --port 8989 --task insert_tubes
+```
+
+打开 [管件插装控制台](http://127.0.0.1:8989/?panel=superservo)。初始状态下，双臂平放，三根管件横放在左侧防滚料架上。头部相机用于定位，右侧相机以 25° 俯角观察抓取高度。
+
+1. 选择左臂，点击 **TCP mm** 进入 READY。选择管件颜色，点击 **载入取料示例**。
+2. 核对航点后点击 **Run / Update**。左臂将管件放到中央工装，撤离后工装自动翻转。
+3. 等到显示「竖直待取」，切换到右臂并进入 READY。保持相同颜色，点击 **载入插装示例**，检查后执行。
+4. 等待工装回到「水平待料」，依次处理剩余管件。三件插到底后，两臂分别点击 **TCP mm** 返回 HOME，稳定后获得 100 分。
+
+载入示例会将速度设为 1×，不会自动执行。**重置任务** 会恢复整个工位，**Clear draft** 只清空所选臂的路线。
+
+### 在 MuJoCo 里执行第一条路线
+
+选择左臂，点击 TCP mm 并等待 READY。在 Full route 中填入以下两行，Speed × 设为 1，点击 Run / Update 进行空载升降。
+
+```text
+-190 -270 155 1 stop
+-190 -270 125 1 stop
+```
+
+点击任务名切臂，或按 Ctrl+1 / Ctrl+2。点击图像用显示帧的深度和标定取点。坐标单位为毫米，桌面 Z=0。双臂各自保留路线，可同时执行，Pause / Resume 同时影响两臂。请避免双臂相撞，系统没有自动避障。
+
+蛋托任务使用上游评分。四枚蛋归位为 90 分，合盖、双臂回 Home 并稳定后为 100 分，任务计时自动停止。与 RoboDojo 的叠方块规则独立。
+
+MuJoCo 使用 SuperServo X5 的 Live 和 Bench('NDO')。每 2 ms 仿真时间更新一次力矩和扰动估计，每 20 个物理步处理一轮 Web 指令。500 Hz 是仿真频率，RTF 是控制循环速度估算。渲染线程使用同一快照生成四路 RGB 和深度，画面可能滞后于当前姿态。可执行 `python x5/test_ndo.py` 验证扰动补偿及官方脚本评分。
+
+## RoboDojo GPU 部署
 
 先在 Linux GPU 主机安装 RoboDojo、XPolicyLab、Isaac Sim 和任务资产，激活其 Python 环境，确认可运行 RoboDojo 的 X5 任务。将下方路径替换成 RoboDojo 的实际位置。configure_depth.py 会在 env_cfg 下生成相机和机器人配置。
 
@@ -23,7 +71,7 @@ export ROBODOJO_ROOT=/path/to/RoboDojo
 export MINDIVE_ROOT="$PWD"
 python -m pip install -r requirements.txt
 (cd "$ROBODOJO_ROOT" && python "$MINDIVE_ROOT/configure_depth.py")
-bash studio.sh
+python mindive.py robodojo
 ```
 
 在同一环境的另两个终端中分别运行视频与遥控补偿服务。
@@ -38,7 +86,7 @@ BROWSER_PORT=8791 STICK_PORT=8793 BRIDGE_PORT=8794 python stick_bridge.py
 
 本机配置好 SSH 主机别名后运行 `bash tunnel.sh my-gpu`，再打开 http://127.0.0.1:8791/ 。8791 提供网页和 API，8792 传输视频，8793 提供摇杆控制，8794 处理遥控延迟。
 
-## 双摇杆遥控
+## RoboDojo 双摇杆遥控
 
 在仿真暂停、无执行中路线时选择操作臂。左杆为场景 XY，右杆上下升降、左右偏航，按住俯仰或横滚按钮可叠加旋转。松杆或 Esc 停止对应运动，夹爪目标保持。抓取前建议用精细档。摇杆经过中心死区和非线性映射，每个仿真步只读取最新速度，8794 只转发新输入，拒绝未签发、重复、松杆前及往返超过 320 ms 的旧时间戳。仿真端本地心跳有效期为 240 ms，从浏览器所用的原始心跳签发算起最多 420 ms。正常松手时主动停止，真正超时需重新推杆。8794 不可用时页面可回退到 8793 直连。悬停摇杆状态可查看实际通道。正在执行的仿真步仍会完成，显示延迟受渲染和网络影响。
 
@@ -73,11 +121,11 @@ BROWSER_PORT=8791 STICK_PORT=8793 BRIDGE_PORT=8794 python stick_bridge.py
 
 控制台默认使用 448 × 336 四路预览。SuperServo 的「高清」可切换为全分辨率 RGB，带宽不足时建议关闭。两种模式均通过同帧原始深度查询 XYZ。状态请求失败时停止手动遥控并标记画面可能过期，连接恢复后不会重放动作。连接标记悬停可检查最近的请求延迟和上一次异常。后台标签页不发送路线心跳，断开超过 5 秒后需检查路线是否暂停。
 
-## 任务计时
+## Stack Blocks 任务计时
 
 三个面板和所有浏览器共享后端计时器。首条有效运动、单步、运行或 Ready 指令开始计时。计入思考、暂停和断线时长。Stack Blocks 支持任意堆叠顺序。三块积木满足任务横向对齐容差且相邻上下表面间距在 1.5 mm 内时记录用时，不要求双臂回位。检测依据几何位置，不代表长期稳定性。首次达成后冻结成绩，重置场景才会清零。服务重启后创建新场景。
 
-## 操作
+## RoboDojo 控制台操作
 
 三个面板都显示头部、左右腕和斜侧四路相机。SuperServo 可突出当前操作臂或选择四格等大，绿色轮廓指示操作臂。四路都可深度取点，固定的头部和斜侧视角显示轨迹投影。启动路线前先暂停连续仿真。
 
